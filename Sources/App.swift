@@ -4,19 +4,26 @@ import AppKit
 @main
 struct AgentNewsBotApp: App {
     @ObservedObject private var engine = NewsEngine.shared
+    @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.openWindow) private var openWindow
 
     init() {
-        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        NSApplication.shared.appearance = SettingsStore.shared.appearance.nsAppearance
     }
 
     var body: some Scene {
         Window("Agent News Bot", id: "desk") {
             ContentView()
                 .environmentObject(engine)
-                .preferredColorScheme(.dark)
-                .frame(minWidth: 920, minHeight: 620)
-                .onAppear { engine.start() }
+                .preferredColorScheme(settings.appearance.colorScheme)
+                .frame(minWidth: 960, minHeight: 640)
+                .onAppear {
+                    NSApplication.shared.appearance = settings.appearance.nsAppearance
+                    engine.start()
+                }
+                .onChange(of: settings.appearance) {
+                    NSApplication.shared.appearance = settings.appearance.nsAppearance
+                }
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
@@ -40,6 +47,13 @@ struct AgentNewsBotApp: App {
                     }
                 }
                 .keyboardShortcut("b", modifiers: [.command])
+                .disabled((engine.selected ?? engine.filtered.first) == nil)
+                Button("Open Story in Browser") {
+                    if let article = engine.selected ?? engine.filtered.first {
+                        engine.openStory(article)
+                    }
+                }
+                .keyboardShortcut("o", modifiers: [.command])
                 .disabled((engine.selected ?? engine.filtered.first) == nil)
                 Button("Copy Selected Tweet") {
                     if let article = engine.selected ?? engine.filtered.first {
@@ -71,7 +85,8 @@ struct AgentNewsBotApp: App {
         Settings {
             SettingsView()
                 .environmentObject(engine)
-                .frame(width: 560, height: 620)
+                .preferredColorScheme(settings.appearance.colorScheme)
+                .frame(width: 620, height: 560)
         }
 
         MenuBarExtra("Agent News Bot", systemImage: "dot.radiowaves.left.and.right") {
@@ -79,7 +94,7 @@ struct AgentNewsBotApp: App {
                 Task { await engine.fetchFresh() }
             }
             .disabled(engine.isFetching)
-            Text("\(engine.articles.count) displayed")
+            Text("\(engine.articles.count) stories displayed")
             Divider()
             Button("Open Desk") {
                 openWindow(id: "desk")

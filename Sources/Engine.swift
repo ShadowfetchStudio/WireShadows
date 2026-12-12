@@ -53,10 +53,12 @@ private final class LockedSnapshot: @unchecked Sendable {
 final class NewsEngine: ObservableObject {
     static let shared = NewsEngine()
 
-    @Published var articles: [Article] = []
+    @Published var articles: [Article] = [] { didSet { recomputeCaches() } }
     @Published var desks: [DeskResult] = []
-    @Published var selectedDesk: Desk? = .breaking
+    @Published var selectedDesk: Desk? = .breaking { didSet { recomputeFiltered() } }
     @Published var selected: Article?
+    @Published private(set) var filtered: [Article] = []
+    @Published private(set) var deskCounts: [Desk: Int] = [:]
     @Published var isFetching = false
     @Published var status = "Ready. Fetch Fresh finds new stories and updates inside the lookback window."
     @Published var report: FetchReport?
@@ -68,7 +70,7 @@ final class NewsEngine: ObservableObject {
     @Published var lastAgentReply = ""
     @Published private(set) var agentTestRunning = false
     private var verifiedAgents: [AgentKind: (String, Date)] = [:]
-    @Published var search = ""
+    @Published var search = "" { didSet { recomputeFiltered() } }
 
     let settings = SettingsStore.shared
     let store = FreshnessStore(path: AppPaths.seenDB)
@@ -82,7 +84,18 @@ final class NewsEngine: ObservableObject {
     private var lastAutoRefreshConfig: (enabled: Bool, minutes: Int)?
     @Published var skillInstallMessage = ""
 
-    var filtered: [Article] {
+    private func recomputeCaches() {
+        var counts: [Desk: Int] = [:]
+        for article in articles {
+            for desk in article.displayDesks {
+                counts[desk, default: 0] += 1
+            }
+        }
+        deskCounts = counts
+        recomputeFiltered()
+    }
+
+    private func recomputeFiltered() {
         var items = articles
         if let desk = selectedDesk {
             items = items.filter { $0.displayDesks.contains(desk) }
@@ -92,10 +105,11 @@ final class NewsEngine: ObservableObject {
             items = items.filter {
                 $0.title.lowercased().contains(q)
                     || $0.source.lowercased().contains(q)
+                    || $0.summary.lowercased().contains(q)
                     || $0.hashtags.joined().lowercased().contains(q)
             }
         }
-        return items
+        filtered = items
     }
 
     @Published private(set) var bridgeToken = ""
@@ -237,7 +251,20 @@ final class NewsEngine: ObservableObject {
         let city = settings.weatherCity
         let symbols = settings.marketSymbols
         let enabled = settings.enabledDesks
-        await refreshAgents()
+        let wmEnabled = settings.worldMonitorEnabled
+        let wmURL = settings.worldMonitorURL
+        let wmKey = settings.worldMonitorKey
+        let wmVariant = settings.worldMonitorVariant
+
+        async let agentsRefresh: Void = refreshAgents()
+        async let wmTask = WorldMonitorClient.fetch(
+            enabled: wmEnabled,
+            base: wmURL,
+            key: wmKey,
+            variant: wmVariant,
+            lookback: lookback,
+            limit: maxItems
+        )
 
         var results: [DeskResult] = []
         await withTaskGroup(of: DeskResult.self) { group in
@@ -262,8 +289,8 @@ final class NewsEngine: ObservableObject {
             }
         }
 
-        let wm = await WorldMonitorClient.fetch(enabled: settings.worldMonitorEnabled, base: settings.worldMonitorURL,
-            key: settings.worldMonitorKey, variant: settings.worldMonitorVariant, lookback: lookback, limit: maxItems)
+        _ = await agentsRefresh
+        let wm = await wmTask
         for original in wm {
             var result = original
             if !enabled.contains(result.desk) { result.articles = [] }
@@ -293,9 +320,7 @@ final class NewsEngine: ObservableObject {
                     }
                     for (symbol, payload) in result.quoteUpdates { freshness.saveQuote(symbol, payload: payload) }
                 }
-                for article in candidates {
-                    freshness.mark(id: article.id, url: article.url, title: article.title, desk: article.desk.rawValue)
-                }
+                freshness.markBatch(candidates.map { (id: $0.id, url: $0.url, title: $0.title, desk: $0.desk.rawValue) })
                 let current = try journal.reconcileGroups(previousWire).map { try Article.fromWire($0) }
                 let combined = SnapshotPolicy.merge(previous: current, fresh: ingested,
                     previousFetchedAt: previousFetchedAt, lookback: lookback,
@@ -386,8 +411,9 @@ final class NewsEngine: ObservableObject {
 
     func refreshAgents() async {
         let hermesIdentity = agentIdentity(.hermes), clawIdentity = agentIdentity(.openclaw)
-        let hermesResult = await HermesClient.probe(settings: settings)
-        let clawResult = await OpenClawClient.probe(settings: settings)
+        async let hermesTask = HermesClient.probe(settings: settings)
+        async let clawTask = OpenClawClient.probe(settings: settings)
+        let (hermesResult, clawResult) = await (hermesTask, clawTask)
         if hermesIdentity == agentIdentity(.hermes) { hermes = hermesResult }
         if clawIdentity == agentIdentity(.openclaw) { openclaw = clawResult }
         applyVerifiedReply(.hermes); applyVerifiedReply(.openclaw)

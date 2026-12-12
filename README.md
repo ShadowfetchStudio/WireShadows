@@ -10,7 +10,7 @@ token-authenticated HTTP API bound to `127.0.0.1`. An agent, script, or newsroom
 
 It ships as **two parallel implementations of the same design**:
 
-- **macOS app** (`Sources/`) — a native SwiftUI desktop newsroom with a dark UI, menu-bar extra,
+- **macOS app** (`Sources/`) — a native SwiftUI desktop newsroom with adaptive System/Light/Dark Apple appearance, tabbed macOS Settings, non-blocking live refresh, menu-bar extra,
   restored snapshots, configurable automatic refresh, JSON exports, and optional one-click handoff to local agent runtimes.
 - **Linux service** (`linux/agent_newsbot/`) — a headless Python daemon (systemd-friendly) with a
   periodic fetch loop and a `latest.json` file snapshot for file-based consumers.
@@ -31,10 +31,10 @@ Persistent source history and backoff are available in Operations, `GET /v1/sour
 
 ## Downloads and release status
 
-[Download version 1.3.0 (macOS native)](https://github.com/ShadowfetchStudio/agent-news-bot/releases/tag/v1.3.0).
+[Download version 1.4.0 (macOS native)](https://github.com/ShadowfetchStudio/agent-news-bot/releases/tag/v1.4.0).
 Agent News Bot development is now **focused exclusively on the native macOS SwiftUI app** (Apple Silicon, macOS 14+). The Linux Python daemon remains in the repository frozen at `1.2.0` for legacy reference and will no longer receive feature upgrades. Read [Mac installation](docs/MAC_INSTALL.md) before opening the Mac release ZIP. SHA-256 checksums and source commit metadata ship with the release. No research archives, user configuration or credentials are part of a release package.
 
-See [v1.3.0 release notes](docs/RELEASE_NOTES_1.3.0.md), [v1.2.0 release notes](docs/RELEASE_NOTES_1.2.0.md), and [application recovery](docs/APPLICATION_RECOVERY.md).
+See [v1.4.0 release notes](docs/RELEASE_NOTES_1.4.0.md), [v1.3.0 release notes](docs/RELEASE_NOTES_1.3.0.md), [v1.2.0 release notes](docs/RELEASE_NOTES_1.2.0.md), and [application recovery](docs/APPLICATION_RECOVERY.md).
 
 ## Table of contents
 

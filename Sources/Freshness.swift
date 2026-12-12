@@ -18,6 +18,7 @@ final class FreshnessStore: @unchecked Sendable {
         sqlite3_busy_timeout(db, 5000)
         sqlite3_exec(db, "PRAGMA trusted_schema=OFF;", nil, nil, nil)
         sqlite3_exec(db, "PRAGMA journal_mode=WAL;", nil, nil, nil)
+        sqlite3_exec(db, "PRAGMA synchronous=NORMAL;", nil, nil, nil)
         sqlite3_exec(
             db,
             """
@@ -78,6 +79,37 @@ final class FreshnessStore: @unchecked Sendable {
                 sqlite3_bind_double(stmt, 5, Date().timeIntervalSince1970)
             }
         )
+    }
+
+    func markBatch(_ items: [(id: String, url: String, title: String, desk: String)]) {
+        guard !items.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard db != nil, exec("BEGIN IMMEDIATE") else { return }
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(
+            db,
+            "INSERT OR REPLACE INTO seen(id, url, title, desk, seen_at) VALUES (?,?,?,?,?)",
+            -1,
+            &stmt,
+            nil
+        ) == SQLITE_OK else {
+            _ = exec("ROLLBACK")
+            return
+        }
+        let now = Date().timeIntervalSince1970
+        for item in items {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            bind(stmt, 1, item.id)
+            bind(stmt, 2, item.url)
+            bind(stmt, 3, item.title)
+            bind(stmt, 4, item.desk)
+            sqlite3_bind_double(stmt, 5, now)
+            _ = sqlite3_step(stmt)
+        }
+        _ = exec("COMMIT")
     }
 
     func pruneSeen(olderThanDays days: Double = 30) {

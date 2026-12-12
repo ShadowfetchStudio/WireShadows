@@ -2,6 +2,22 @@ import Foundation
 import Security
 import Combine
 
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+}
+
 @MainActor
 final class SettingsStore: ObservableObject {
     static let shared = SettingsStore()
@@ -21,6 +37,7 @@ final class SettingsStore: ObservableObject {
     @Published var worldMonitorURL: String
     @Published var worldMonitorVariant: String
     @Published var marketSymbols: String
+    @Published var appearance: AppearanceMode
 
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
@@ -48,6 +65,7 @@ final class SettingsStore: ObservableObject {
         bridgePort = defaults.object(forKey: "bridgePort") as? Int ?? 18765
         marketSymbols = defaults.string(forKey: "marketSymbols")
             ?? "^GSPC,^DJI,^IXIC,SPY,QQQ,AAPL,MSFT,NVDA,GOOGL,AMZN,META,TSLA,BTC-USD,ETH-USD"
+        appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         if let raw = defaults.array(forKey: "enabledDesks") as? [String] {
             enabledDesks = Set(raw.compactMap(Desk.init(rawValue:)))
         } else {
@@ -71,6 +89,7 @@ final class SettingsStore: ObservableObject {
         defaults.set(openClawURL, forKey: "openClawURL")
         defaults.set(bridgePort, forKey: "bridgePort")
         defaults.set(marketSymbols, forKey: "marketSymbols")
+        defaults.set(appearance.rawValue, forKey: "appearance")
         defaults.set(enabledDesks.map(\.rawValue), forKey: "enabledDesks")
     }
 
