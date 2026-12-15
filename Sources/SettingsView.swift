@@ -27,40 +27,33 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        TabView {
-            generalTab
-                .tabItem { Label("General", systemImage: "gearshape") }
-
-            readingTab
-                .tabItem { Label("Reading", systemImage: "textformat.size") }
-            desksTab
-                .tabItem { Label("Desks", systemImage: "newspaper") }
-            NotificationPreferences(settings: settings, notices: engine.notices)
-                .tabItem { Label("Alerts", systemImage: "bell") }
-            privacyTab
-                .tabItem { Label("Privacy & Storage", systemImage: "internaldrive") }
-            VStack(spacing: 0) {
-                Picker("Connection", selection: $advanced) {
-                    Text("Agents & Bridge").tag(0)
-                    Text("World Monitor").tag(1)
-                    Text("Credentials").tag(2)
-                }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.top, 14)
-                switch advanced {
-                case 0: agentsBridgeTab
-                case 1: worldMonitorTab
-                default: credentialsTab
-                }
-                if credentialsDirty && advanced != 2 {
-                    HStack {
-                        Text("Credential changes are unsaved.").foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Save Credential Changes") { saveCredentials() }
-                    }.padding(14)
-                }
-            }
-            .onAppear { loadCredentials() }
-            .tabItem { Label("Advanced", systemImage: "gearshape.2") }
+        connectionSettings
+        .onDisappear {
+            settings.save()
+            engine.applyBridgeSettings()
+            engine.configureAutomaticRefresh()
+            Task { await engine.refreshAgents() }
         }
+    }
+
+    private var connectionSettings: some View {
+        readerSettings
+        .onChange(of: settings.hermesAPIURL) { engine.invalidateAgent(.hermes) }
+        .onChange(of: settings.hermesModel) { engine.invalidateAgent(.hermes) }
+        .onChange(of: settings.hermesUseCLI) { engine.invalidateAgent(.hermes) }
+        .onChange(of: settings.openClawURL) { engine.invalidateAgent(.openclaw) }
+        .confirmationDialog("Replace the bridge credential? Existing clients must reload the token file.", isPresented: $confirmRotation) {
+            Button("Rotate credential", role: .destructive) { engine.rotateBridgeCredential() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Replace existing agent SKILL.md files with the current \(APIContract.appVersion) version?", isPresented: $confirmSkillOverwrite) {
+            Button("Update skills", role: .destructive) { engine.installAgentSkills(overwrite: true) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var readerSettings: some View {
+        settingsTabs
         .sheet(isPresented: $showSources) { SourceManagerView(engine: engine) }
         .onChange(of: settings.showMenuExtra) { engine.refreshHeadlines() }
         .onChange(of: settings.menuHeadlines) { engine.refreshHeadlines() }
@@ -79,24 +72,47 @@ struct SettingsView: View {
         } message: {
             Text("All stories will appear unread. Bookmarks, follows, drafts, saved searches, alerts and delivery positions stay in place.")
         }
-        .onChange(of: settings.hermesAPIURL) { engine.invalidateAgent(.hermes) }
-        .onChange(of: settings.hermesModel) { engine.invalidateAgent(.hermes) }
-        .onChange(of: settings.hermesUseCLI) { engine.invalidateAgent(.hermes) }
-        .onChange(of: settings.openClawURL) { engine.invalidateAgent(.openclaw) }
-        .confirmationDialog("Replace the bridge credential? Existing clients must reload the token file.", isPresented: $confirmRotation) {
-            Button("Rotate credential", role: .destructive) { engine.rotateBridgeCredential() }
-            Button("Cancel", role: .cancel) {}
+    }
+
+    private var settingsTabs: some View {
+        TabView {
+            generalTab
+                .tabItem { Label("General", systemImage: "gearshape") }
+
+            readingTab
+                .tabItem { Label("Reading", systemImage: "textformat.size") }
+            desksTab
+                .tabItem { Label("Desks", systemImage: "newspaper") }
+            NotificationPreferences(settings: settings, notices: engine.notices)
+                .tabItem { Label("Alerts", systemImage: "bell") }
+            privacyTab
+                .tabItem { Label("Privacy & Storage", systemImage: "internaldrive") }
+            advancedTab
+                .tabItem { Label("Advanced", systemImage: "gearshape.2") }
         }
-        .confirmationDialog("Replace existing agent SKILL.md files with the current \(APIContract.appVersion) version?", isPresented: $confirmSkillOverwrite) {
-            Button("Update skills", role: .destructive) { engine.installAgentSkills(overwrite: true) }
-            Button("Cancel", role: .cancel) {}
+    }
+
+    private var advancedTab: some View {
+        VStack(spacing: 0) {
+            Picker("Connection", selection: $advanced) {
+                Text("Agents & Bridge").tag(0)
+                Text("World Monitor").tag(1)
+                Text("Credentials").tag(2)
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.top, 14)
+            switch advanced {
+            case 0: agentsBridgeTab
+            case 1: worldMonitorTab
+            default: credentialsTab
+            }
+            if credentialsDirty && advanced != 2 {
+                HStack {
+                    Text("Credential changes are unsaved.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Save Credential Changes") { saveCredentials() }
+                }.padding(14)
+            }
         }
-        .onDisappear {
-            settings.save()
-            engine.applyBridgeSettings()
-            engine.configureAutomaticRefresh()
-            Task { await engine.refreshAgents() }
-        }
+        .onAppear { loadCredentials() }
     }
 
     private func loadCredentials() {
