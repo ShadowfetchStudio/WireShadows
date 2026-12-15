@@ -30,7 +30,7 @@ enum ReaderSection: Hashable {
 }
 
 enum ReaderPanel: Identifiable {
-    case library, alerts, operations, sources, editor(String), repair(String), reply
+    case library, alerts, operations, sources, editor(String), repair(String), reply, handoff(ReaderHandoff)
     var id: String {
         switch self {
         case .library: return "library"
@@ -40,6 +40,7 @@ enum ReaderPanel: Identifiable {
         case .editor(let sid): return "editor-" + sid
         case .repair(let sid): return "repair-" + sid
         case .reply: return "reply"
+        case .handoff(let review): return review.id.uuidString
         }
     }
 }
@@ -95,13 +96,6 @@ struct ReaderFilters: Equatable {
     }
 }
 
-struct ReaderHandoff: Identifiable {
-    let id = UUID()
-    let story: ReaderItem
-    let agent: AgentKind
-    var name: String { agent == .hermes ? "Hermes" : "OpenClaw" }
-}
-
 @MainActor
 final class ReaderModel: ObservableObject {
     let engine: NewsEngine
@@ -124,7 +118,6 @@ final class ReaderModel: ObservableObject {
     @Published var message = ""
     @Published var problem = ""
     @Published var panel: ReaderPanel?
-    @Published var handoff: ReaderHandoff?
     @Published var focusSearch = 0
     private var cursors: [ReaderCursor] = []
     private var remembered: [ReaderSection: String] = [:]
@@ -287,18 +280,20 @@ final class ReaderModel: ObservableObject {
         toast("Link copied")
     }
 
-    func canSend(_ agent: AgentKind, item: ReaderItem) -> Bool {
-        engine.settings.agentsEnabled && item.safeLinks && !engine.agentTestRunning &&
-        (agent == .hermes ? engine.hermes.canSend : engine.openclaw.canSend)
+    func review(_ agent: AgentKind, item: ReaderItem? = nil) {
+        guard panel == nil, engine.canHandoff(agent),
+              let choice = ReaderHandoff(stories: items, agent: agent, engine: engine, selection: item?.id)
+        else { return }
+        panel = .handoff(choice)
     }
 
-    func send(_ choice: ReaderHandoff) {
-        guard canSend(choice.agent, item: choice.story) else { return }
+    func send(_ review: ReaderHandoff, selected: Set<String>) {
+        guard case .handoff(let current) = panel, current.id == review.id,
+              engine.canHandoff(review.agent), review.prompt(selected) != nil else { return }
+        panel = nil
         Task {
-            engine.lastAgentReply = ""
-            if choice.agent == .hermes { await engine.sendToHermes([choice.story.article]) }
-            else { await engine.sendToOpenClaw([choice.story.article]) }
-            if !engine.lastAgentReply.isEmpty { panel = .reply }
+            let received = await engine.deliver(review, selected: selected)
+            if received && panel == nil { panel = .reply }
             else { toast(engine.status) }
         }
     }

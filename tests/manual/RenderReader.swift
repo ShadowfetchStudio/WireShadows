@@ -61,6 +61,15 @@ struct RenderReader {
         settings.appearance = .light
         try await draw(SourceManagerView(engine: engine), "sources", 800, 580)
         try await draw(FeedEditorView(store: engine.store, original: nil) { _ in }, "add-feed", 520, 540)
+        // No discovery or connection. Inspect the review sheet without sending.
+        settings.agentsEnabled = true
+        settings.hermesUseCLI = false
+        settings.hermesAPIURL = "http://127.0.0.1:8642"
+        engine.hermes.canSend = true
+        guard let batch = ReaderHandoff(stories: reader.items, agent: .hermes, engine: engine)
+        else { throw Failure.rendering }
+        try await draw(HandoffView(reader: reader, review: batch), "handoff", 760, 520)
+        settings.agentsEnabled = false
         reader.navigate(.search)
         reader.filters.text = "research"
         try await draw(ReaderListView(reader: reader, engine: engine), "search", 378, 720)

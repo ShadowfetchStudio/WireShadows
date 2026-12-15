@@ -13,7 +13,7 @@ import Security
             return
         }
         if args[1] == "reader-workflow" {
-            try output(try await ReaderWorkflow.run(visit: args[2] == "visit"))
+            try output(try await ReaderWorkflow.run(visit: args[2] == "visit", stub: args[2] == "handoff" ? args[3] : nil))
             return
         }
         if args[1] == "migration" {

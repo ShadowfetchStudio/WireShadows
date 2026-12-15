@@ -78,6 +78,7 @@ final class NewsEngine: ObservableObject {
     @Published var bridgeReady = false
     @Published var lastAgentReply = ""
     @Published private(set) var agentTestRunning = false
+    @Published private(set) var sending = false
     private var verifiedAgents: [AgentKind: (String, Date)] = [:]
 
     let settings = SettingsStore.shared
@@ -446,39 +447,46 @@ final class NewsEngine: ObservableObject {
         } else { status = "Cannot open a non-web or invalid article link." }
     }
 
-    func sendToHermes(_ items: [Article]) async {
-        guard settings.agentsEnabled, !items.isEmpty,
-              items.allSatisfy({ (try? ArticleURL.requireSafeStory($0.wire)) != nil }) else { return }
-        let payload = items
-        status = "Sending \(payload.count) item(s) to Hermes…"
-        let identity = agentIdentity(.hermes)
-        do {
-            let reply = try await HermesClient.send(articles: payload, settings: settings)
-            lastAgentReply = reply
-            if identity == agentIdentity(.hermes) { recordAgentReply(.hermes) }
-            status = "Hermes accepted \(payload.count) item(s)"
-        } catch {
-            verifiedAgents[.hermes] = nil; hermes.ready = false
-            hermes.detail = "Reply failed: \(error.localizedDescription)"
-            status = "Hermes send failed: \(error.localizedDescription)"
-        }
+    func canHandoff(_ kind: AgentKind) -> Bool {
+        settings.agentsEnabled && !agentTestRunning && !sending &&
+            (kind == .hermes ? hermes.canSend : openclaw.canSend)
     }
 
-    func sendToOpenClaw(_ items: [Article]) async {
-        guard settings.agentsEnabled, !items.isEmpty,
-              items.allSatisfy({ (try? ArticleURL.requireSafeStory($0.wire)) != nil }) else { return }
-        let payload = items
-        status = "Sending \(payload.count) item(s) to OpenClaw…"
-        let identity = agentIdentity(.openclaw)
+    /// Use the exact reviewed prompt and transport. A changed setting, missing
+    /// executable or newly installed CLI must never reroute an approved message.
+    func deliver(_ review: ReaderHandoff, selected: Set<String>) async -> Bool {
+        let kind = review.agent
+        guard canHandoff(kind), review.identity == agentIdentity(kind),
+              let prompt = review.prompt(selected) else {
+            status = "Handoff changed. Review the selection and connection again."
+            return false
+        }
+        sending = true
+        defer { sending = false }
+        status = "Sending \(selected.count) item(s) to \(review.name)…"
         do {
-            let reply = try await OpenClawClient.send(articles: payload, settings: settings)
+            let reply: String
+            if let path = review.cli {
+                if kind == .hermes { reply = try await HermesClient.runCLI(path: path, prompt: prompt) }
+                else { reply = try await OpenClawClient.runCLI(path: path, prompt: prompt) }
+            } else {
+                guard kind == .hermes else { throw URLError(.badURL) }
+                reply = try await HermesClient.runAPI(prompt: prompt, settings: settings)
+            }
             lastAgentReply = reply
-            if identity == agentIdentity(.openclaw) { recordAgentReply(.openclaw) }
-            status = "OpenClaw accepted \(payload.count) item(s)"
+            if settings.agentsEnabled, review.identity == agentIdentity(kind) { recordAgentReply(kind) }
+            status = "\(review.name) replied to \(selected.count) item(s)"
+            return true
         } catch {
-            verifiedAgents[.openclaw] = nil; openclaw.ready = false
-            openclaw.detail = "Reply failed: \(error.localizedDescription)"
-            status = "OpenClaw send failed: \(error.localizedDescription)"
+            if review.identity == agentIdentity(kind) {
+                verifiedAgents[kind] = nil
+                var value = kind == .hermes ? hermes : openclaw
+                value.ready = false
+                value.detail = "Reply failed: \(error.localizedDescription)"
+                if kind == .hermes { hermes = value } else { openclaw = value }
+            }
+            status = "\(review.name) send failed: \(error.localizedDescription)"
+            return false
         }
     }
 
@@ -494,7 +502,7 @@ final class NewsEngine: ObservableObject {
         applyVerifiedReply(.hermes); applyVerifiedReply(.openclaw)
     }
 
-    private func agentIdentity(_ kind: AgentKind) -> String {
+    func agentIdentity(_ kind: AgentKind) -> String {
         let values = kind == .hermes
             ? [settings.hermesAPIURL, settings.hermesModel, settings.hermesToken, String(settings.hermesUseCLI), HermesClient.which("hermes") ?? ""]
             : [settings.openClawURL, settings.openClawToken, HermesClient.which("openclaw") ?? ""]
@@ -525,7 +533,7 @@ final class NewsEngine: ObservableObject {
     }
 
     func testAgent(_ kind: AgentKind) async {
-        guard settings.agentsEnabled, !agentTestRunning else { return }
+        guard settings.agentsEnabled, !agentTestRunning, !sending else { return }
         agentTestRunning = true
         defer { agentTestRunning = false }
         let identity = agentIdentity(kind)

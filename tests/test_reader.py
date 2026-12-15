@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from test_worldmonitor import NOW, article, journal_runtime, swift_harness, swift
+from test_worldmonitor import NOW, agent_response, article, journal_runtime, swift_harness, swift
 from agent_newsbot import recovery
 from agent_newsbot.stories import StoryStore
 from manual import seed_reader
@@ -56,6 +56,27 @@ def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     assert second["saved"] == 4 and second["followed"] == 1 and second["alerts"] == 1
     assert second["lastRead"] and not second["topRead"]
     assert not (home / "bridge.token").exists()
+
+
+def test_handoff_requires_review_and_uses_exact_preview_once(tmp_path, swift_harness):
+    home = tmp_path / "reader-workflow"
+    seed_reader.seed(home)
+    env = dict(os.environ, WIRESHADOWS_HOME=str(home), CFFIXED_USER_HOME=str(tmp_path), HOME=str(tmp_path))
+    value = {"choices": [{"message": {"role": "assistant", "content": "Test reply"}, "finish_reason": "stop"}]}
+    with agent_response(value) as (base, calls):
+        result = json.loads(subprocess.check_output(
+            [swift_harness, "reader-workflow", "handoff", base], env=env, timeout=35))
+    assert result["disabled"] and result["onlyLast"] and result["rerouteRejected"]
+    assert result["initial"] == 8 and result["page"] == 12
+    assert result["emptyRejected"] and result["unknownRejected"] and result["limit"]
+    assert result["reply"] == "Test reply" and len(calls) == 1
+    path, body = calls[0]
+    assert path == "/v1/chat/completions" and body["model"] == "reader-test"
+    assert body["messages"] == [{"role": "user", "content": result["preview"]}]
+    assert "Synthetic notes" not in result["preview"] and "Sky Bulletin" in result["preview"]
+    assert result["preview"].count("\nTitle: ") == 8
+    for index, row in enumerate(seed_reader.REPORTS):
+        assert (row[2] in result["preview"]) == (index < 8)
 
 
 def test_timeline_boundary_diffs_and_concurrent_revision(tmp_path, swift_harness):

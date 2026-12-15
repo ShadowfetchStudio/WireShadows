@@ -312,9 +312,9 @@ struct SettingsView: View {
                     SecureField("API bearer token (optional)", text: $hermesToken)
                     HStack {
                         Button("Test Hermes Reply") { Task { await engine.testAgent(.hermes) } }
-                            .disabled(engine.agentTestRunning || hermesTokenDirty)
+                            .disabled(engine.sending || engine.agentTestRunning || hermesTokenDirty)
                         Button("Check Connections") { Task { await engine.refreshAgents() } }
-                            .disabled(engine.agentTestRunning)
+                            .disabled(engine.sending || engine.agentTestRunning)
                     }
                     if hermesTokenDirty {
                         Text("Save credential changes in the Credentials tab before testing Hermes with the new token.")
@@ -326,7 +326,9 @@ struct SettingsView: View {
                     TextField("Gateway URL", text: $settings.openClawURL)
                     SecureField("Gateway token (optional)", text: $openClawToken)
                     Button("Test OpenClaw Reply") { Task { await engine.testAgent(.openclaw) } }
-                        .disabled(engine.agentTestRunning)
+                        .disabled(engine.sending || engine.agentTestRunning)
+                    Text("Handoffs and reply tests use the openclaw CLI and its own configuration. Gateway checks only test reachability. The optional gateway token is stored for compatibility.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Text(engine.openclaw.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }

@@ -15,7 +15,7 @@ enum ReaderWorkflow {
         throw Failure.timeout
     }
 
-    static func run(visit: Bool) async throws -> [String: Any] {
+    static func run(visit: Bool, stub: String? = nil) async throws -> [String: Any] {
         guard let home = ProcessInfo.processInfo.environment["WIRESHADOWS_HOME"], !home.isEmpty,
               AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "reader-workflow",
               FileManager.default.fileExists(atPath: AppPaths.profile.appendingPathComponent("stories.sqlite").path)
@@ -40,6 +40,40 @@ enum ReaderWorkflow {
             "auto": settings.autoRefresh, "agents": settings.agentsEnabled, "connector": settings.worldMonitorEnabled,
             "followed": reader.counts.followed, "topRead": !top.unread, "lastRead": !last.unread
         ]
+        if let stub {
+            guard let address = URLComponents(string: stub), address.host == "127.0.0.1",
+                  address.scheme == "http", address.port != nil,
+                  reader.items.allSatisfy({ $0.article.host == "example.org" })
+            else { throw Failure.unisolated }
+            settings.hermesUseCLI = false
+            settings.hermesAPIURL = stub
+            settings.hermesModel = "reader-test"
+            engine.hermes.canSend = true
+            reader.review(.hermes)
+            out["disabled"] = reader.panel == nil
+            settings.agentsEnabled = true
+            reader.review(.hermes, item: last)
+            guard case .handoff(let single) = reader.panel else { throw Failure.empty }
+            out["onlyLast"] = single.initial == [last.id]
+            reader.panel = nil
+            reader.review(.hermes)
+            guard case .handoff(let batch) = reader.panel else { throw Failure.empty }
+            out["page"] = batch.stories.count
+            out["initial"] = batch.initial.count
+            out["preview"] = batch.prompt(batch.initial)
+            out["emptyRejected"] = batch.prompt([]) == nil
+            out["unknownRejected"] = batch.prompt(["absent"]) == nil
+            let all = Set(reader.items.map(\.id))
+            out["limit"] = batch.prompt(all) != nil && batch.prompt(all.union(["extra"])) == nil
+            settings.hermesModel = "unexpected"
+            out["rerouteRejected"] = await !engine.deliver(batch, selected: batch.initial)
+            settings.hermesModel = "reader-test"
+            reader.send(batch, selected: batch.initial)
+            reader.send(batch, selected: batch.initial)
+            try await settle { reader.panel?.id == "reply" && !engine.sending }
+            out["reply"] = engine.lastAgentReply
+            return out
+        }
         if !visit { return out }
         let visible = settings.showMenuExtra
         var notifications = 0

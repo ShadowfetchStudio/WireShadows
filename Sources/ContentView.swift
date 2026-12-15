@@ -46,12 +46,6 @@ struct ContentView: View {
             panelView(panel).environmentObject(engine)
                 .preferredColorScheme(settings.appearance.colorScheme)
         }
-        .alert(item: $reader.handoff) { choice in
-            Alert(title: Text("Send this story to \(choice.name)?"),
-                  message: Text("The selected headline, link, attribution and excerpt will be shared with the configured agent for drafting. The service may charge for use.\n\n\(choice.story.article.title)"),
-                  primaryButton: .default(Text("Send")) { reader.send(choice) },
-                  secondaryButton: .cancel())
-        }
     }
 
     @ViewBuilder private func panelView(_ panel: ReaderPanel) -> some View {
@@ -69,6 +63,8 @@ struct ContentView: View {
             EditorialView(store: engine.stories, storyID: id) { reader.reload() }
         case .repair(let id):
             GroupRepairView(store: engine.stories, storyID: id, refreshSnapshot: engine.refreshRepairedSnapshot)
+        case .handoff(let review):
+            HandoffView(reader: reader, review: review)
         case .reply:
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
@@ -196,12 +192,6 @@ struct ReaderActions: View {
         Button("Repair Grouping…") { reader.panel = .repair(item.id) }.disabled(reader.engine.working)
         Button("Copy X Draft") { reader.engine.copyTweet(item.article) }
             .disabled(!item.safeLinks || item.article.tweet.isEmpty || item.article.tweetChars > 280)
-        if reader.engine.settings.agentsEnabled {
-            Divider()
-            Button("Send to Hermes…") { reader.handoff = ReaderHandoff(story: item, agent: .hermes) }
-                .disabled(!reader.canSend(.hermes, item: item))
-            Button("Send to OpenClaw…") { reader.handoff = ReaderHandoff(story: item, agent: .openclaw) }
-                .disabled(!reader.canSend(.openclaw, item: item))
-        }
+        HandoffCommands(reader: reader, engine: reader.engine, item: item)
     }
 }

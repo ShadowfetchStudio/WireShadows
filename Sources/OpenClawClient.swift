@@ -49,7 +49,7 @@ enum OpenClawClient {
         guard reply.trimmingCharacters(in: .whitespacesAndNewlines) == "NEWSBOT_CONNECTION_OK" else { throw HermesClient.Failure.testReply }
     }
 
-    private static func runCLI(path: String, prompt: String) async throws -> String {
+    static func runCLI(path: String, prompt: String) async throws -> String {
         let reply = try await AgentProcess.run(path: path, arguments: ["agent", "--message", prompt])
         guard !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw HermesClient.Failure.empty }
         return reply

@@ -120,11 +120,8 @@ private struct ReaderCommands: Commands {
             Button("Copy X Draft") { if let item { reader?.engine.copyTweet(item.article) } }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(item?.safeLinks != true || item?.article.tweet.isEmpty != false || (item?.article.tweetChars ?? 281) > 280)
-            if let reader, let item, reader.engine.settings.agentsEnabled {
-                Button("Send Selection to Hermes…") { reader.handoff = ReaderHandoff(story: item, agent: .hermes) }
-                    .keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!reader.canSend(.hermes, item: item))
-                Button("Send Selection to OpenClaw…") { reader.handoff = ReaderHandoff(story: item, agent: .openclaw) }
-                    .disabled(!reader.canSend(.openclaw, item: item))
+            if let reader, let item {
+                HandoffCommands(reader: reader, engine: reader.engine, item: item)
             }
             Button("Reveal Exports") { reader?.engine.revealExports() }.disabled(reader == nil)
         }
