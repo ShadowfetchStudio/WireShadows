@@ -1,5 +1,7 @@
 # Test history
 
+December 15, 2026 · 1.7.0 candidate e5b65e9 · 536 passed, zero skips, 125.08 s. Baseline 531 passed, one skip. Seven standalone checks passed on the extracted app. See [scope and release limits](../docs/ENGINEERING_1_7.md#acceptance-record-and-open-gates).
+
 | Date | Commit | Command | Result |
 | --- | --- | --- | --- |
 | 2026-12-15 | 76c4067 (baseline) | full suite, legacy and load enabled, isolated homes, scratch build | 524 passed, 0 failed, 0 skipped. Build: 0 warnings |

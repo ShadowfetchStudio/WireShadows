@@ -1,5 +1,11 @@
 # Session handoff
 
+## 2026-12-15 · WireShadows 1.7.0 local candidate, build 8
+
+[Engineering review](../docs/ENGINEERING_1_7.md) covers baseline 0220b5a and tested source e5b65e9. Keep the page cursor, selected ID and displayed rows consistent on error. A filtered-out ID needs an ordinal fallback. Keyboard transitions use delayed read semantics while passive pagination does not. Keep SQLite cancellation restricted to reads after migration. The red-ring ICNS is the shipping icon. Preserve the original PNG for future artwork. No live install or publication.
+
+Next, verify real focus and assistive technology, investigate the existing built-in redirect issue, then measure sustained use and cold refresh. Keep test and build roots on external storage. Do not retain large synthetic fixtures.
+
 ## 2026-12-15 · WireShadows 1.6.1 (build 7)
 
 The [reader design review](../docs/READER_DESIGN.md) records four perspectives, screenshots, performance samples and outstanding accessibility checks. Run the isolated manual renderer for preference restoration, 2,200 adjacent selections and 33 native captures. The toolbar now groups type and density under Reading Options. Watchlist creation is under Save Filters and Watch for Changes. No schema change or new dependency.

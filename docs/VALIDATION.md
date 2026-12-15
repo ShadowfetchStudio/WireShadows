@@ -1,4 +1,10 @@
-# WireShadows validation (1.5.0, updated for 1.6.0)
+# WireShadows validation
+
+## 1.7.0 local candidate
+
+The [engineering review](ENGINEERING_1_7.md) records tests, paired measurements, clean installation, update checks and open release gates. The local package is ad-hoc signed and unnotarized.
+
+## Earlier validation through 1.6.0
 
 Local validation on December 15, 2026 used an Apple M6 Mac with 24 GiB of memory, macOS 27.2.1, Xcode 27.1, Swift 6.4 and Python 3.12. The native deployment target is macOS 14.0. Runtime behavior on macOS 14 still needs a separate machine check.
 

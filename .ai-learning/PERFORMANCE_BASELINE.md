@@ -1,5 +1,9 @@
 # Performance baseline
 
+## 1.7.0 candidate
+
+[Paired measurements and reproduction](../docs/ENGINEERING_1_7.md#performance) · 160 reads per version per query. Latest median 14.45 → 5.50 ms. Reusing the URL validation set helped full pages. Rare and absent searches need separate profiling. Avoid assuming more indexes would help or treating peak RSS as a leak measurement.
+
 Measured on 2026-12-15 on the development Mac (Apple Silicon, macOS 27.2, Swift 6.4, Python 3.15.1), with synthetic data only.
 
 | Measurement | Result |
