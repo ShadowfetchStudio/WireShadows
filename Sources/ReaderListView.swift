@@ -52,6 +52,14 @@ struct ReaderListView: View {
             if !reader.problem.isEmpty {
                 warning(reader.problem, button: "Retry") { reader.reload() }
             }
+            if reader.section == .saved && reader.counts.historicalSaved > 0 {
+                Button { reader.panel = .savedHistory } label: {
+                    Label("Include merged bookmarks (\(reader.counts.historicalSaved)) in Library",
+                          systemImage: "books.vertical")
+                }
+                .buttonStyle(.link).font(.callout).padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if reader.current && engine.coverageState == "unavailable" {
                 warning("Sources unavailable. " + lastUsable, button: "Retry") {
                     Task { await engine.fetchFresh() }

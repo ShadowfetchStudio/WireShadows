@@ -207,6 +207,7 @@ def test_merge_split_and_stale_actions(journal_runtime, reader):
     assert db.repair_group(op) == first
     result = reader(db.path, following=True, saved=True)
     assert len(result["items"]) == 1 and result["items"][0]["id"] == b_id
+    assert result["historicalSaved"] == 1 and result["saved"] == 1
     assert result["items"][0]["unread"] and result["items"][0]["reports"] == 2
     assert reader(db.path, action="read", id=a_id, revision=2, value=True) == {"error": "conflict"}
     db.repair_group(dict(action="split", operation_id="split-1", source_id=b_id, expected_revision=2,
@@ -215,6 +216,20 @@ def test_merge_split_and_stale_actions(journal_runtime, reader):
     assert len(rows) == 2
     child = next(r for r in rows if r["id"] != b_id)
     assert child["unread"] and not child["follow"] and not child["saved"]
+
+
+def test_imported_retired_bookmarks_are_visible_without_rewriting_editorial(reader, tmp_path):
+    db = StoryStore(tmp_path / "stories.sqlite")
+    a, b = db.ingest([article(), article(url="https://example.com/b", title="Museum restores early paintings")])
+    db.save_editorial(a["id"], dict(expected_revision=1, expected_editorial_version=0, bookmarked=True))
+    db.repair_group(dict(action="merge", operation_id="merge-1", source_id=a["id"], target_id=b["id"],
+                         expected_revision=1, expected_editorial_version=1, target_revision=1,
+                         target_editorial_version=0, reason="Historical grouping"))
+    before = db.library({"bookmarked": "true", "include_merged": "true"})
+    result = reader(db.path, saved=True)
+    assert result["historicalSaved"] == 1 and result["saved"] == 0
+    assert before == db.library({"bookmarked": "true", "include_merged": "true"})
+    assert before["stories"][0]["merged_into"] == b["id"]
 
 
 def test_reader_upgrades_legacy_alias_and_round_trips_recovery(reader, tmp_path):

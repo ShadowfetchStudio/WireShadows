@@ -30,10 +30,11 @@ enum ReaderSection: Hashable {
 }
 
 enum ReaderPanel: Identifiable {
-    case library, alerts, operations, sources, editor(String), repair(String), reply, handoff(ReaderHandoff)
+    case library, savedHistory, alerts, operations, sources, editor(String), repair(String), reply, handoff(ReaderHandoff)
     var id: String {
         switch self {
         case .library: return "library"
+        case .savedHistory: return "saved-history"
         case .alerts: return "alerts"
         case .operations: return "operations"
         case .sources: return "sources"

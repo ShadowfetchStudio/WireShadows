@@ -3,7 +3,7 @@ import AppKit
 
 private struct LibraryItem: Identifiable {
     let id: String, title: String, source: String, status: String
-    let bookmarked: Bool, priority: Int
+    let bookmarked: Bool, priority: Int, merged: Bool
 }
 private struct LibraryPreference: Identifiable {
     let kind: String, name: String, filters: [String: String]
@@ -34,6 +34,15 @@ struct LibraryView: View {
     @State private var preferences: [LibraryPreference] = []
     @State private var selected: String?
     @State private var showAlerts = false
+
+    init(store: StoryStore, refreshSnapshot: @escaping () async -> String? = { nil }, savedHistory: Bool = false) {
+        self.store = store
+        self.refreshSnapshot = refreshSnapshot
+        _bookmarked = State(initialValue: savedHistory)
+        _includeMerged = State(initialValue: savedHistory)
+        _includeMuted = State(initialValue: savedHistory)
+    }
+
     private var filters: [String: String] {
         ["q": q, "entity": entity, "source": source, "desk": desk, "provider": provider, "status": status,
          "sort": sort, "bookmarked": bookmarked ? "true" : "false", "include_muted": includeMuted ? "true" : "false", "include_merged": includeMerged ? "true" : "false"]
@@ -98,7 +107,11 @@ struct LibraryView: View {
             if busy { ProgressView().controlSize(.small) }
             List(rows, selection: $selected) { item in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack { Text(item.title).font(.headline); if item.bookmarked { Image(systemName: "bookmark.fill").foregroundStyle(Theme.gold) } }
+                    HStack {
+                        Text(item.title).font(.headline)
+                        if item.bookmarked { Image(systemName: "bookmark.fill").foregroundStyle(Theme.gold) }
+                        if item.merged { Label("Merged history", systemImage: "arrow.triangle.merge").font(.caption) }
+                    }
                     Text("\(item.source) · \(item.status.replacingOccurrences(of: "_", with: " ")) · review priority \(item.priority)").font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 5)
@@ -165,7 +178,8 @@ struct LibraryView: View {
             rows = (page["stories"] as? [[String: Any]] ?? []).map { row in
                 let editorial = row["editorial"] as? [String: Any] ?? [:]
                 return LibraryItem(id: row["id"] as? String ?? "", title: row["title"] as? String ?? "", source: row["source"] as? String ?? "",
-                    status: editorial["status"] as? String ?? "unreviewed", bookmarked: editorial["bookmarked"] as? Bool ?? false, priority: row["review_priority"] as? Int ?? 0)
+                    status: editorial["status"] as? String ?? "unreviewed", bookmarked: editorial["bookmarked"] as? Bool ?? false,
+                    priority: row["review_priority"] as? Int ?? 0, merged: row["merged_into"] != nil)
             }
             if let selected, !rows.contains(where: { $0.id == selected }) { self.selected = nil }
             nextOffset = page["next_offset"] as? Int

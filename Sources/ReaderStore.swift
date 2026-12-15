@@ -149,6 +149,7 @@ struct ReaderPage: Sendable {
 
 struct ReaderCounts: Sendable, Equatable {
     var saved = 0
+    var historicalSaved = 0
     var followed = 0
     var updates = 0
     var alerts = 0
@@ -304,7 +305,10 @@ extension StoryStore {
                           WHERE r.followed_at IS NOT NULL),
                        (SELECT count(*) FROM reader_story_state r JOIN reader_catalog c USING(story_id)
                           WHERE r.followed_at IS NOT NULL AND r.follow_seen_seq<c.event_seq),
-                       (SELECT count(*) FROM watch_matches WHERE seen_seq<seq)
+                       (SELECT count(*) FROM watch_matches WHERE seen_seq<seq),
+                       (SELECT count(*) FROM editorial e
+                          WHERE NOT EXISTS (SELECT 1 FROM reader_catalog c WHERE c.story_id=e.story_id)
+                            AND json_extract(e.payload,'$.bookmarked')=1)
                 """)[0].map { Int($0) ?? 0 }
             var hidden = Set<String>()
             if !currentIDs.isEmpty, !(try run(db, "SELECT 1 FROM library_preferences WHERE kind='mute' LIMIT 1")).isEmpty {
@@ -316,7 +320,8 @@ extension StoryStore {
                     """, [try encode(currentIDs.sorted())])
                 hidden = Set(rows.map { $0[0] })
             }
-            return ReaderCounts(saved: values[0], followed: values[1], updates: values[2], alerts: values[3], hidden: hidden)
+            return ReaderCounts(saved: values[0], historicalSaved: values[4], followed: values[1],
+                                updates: values[2], alerts: values[3], hidden: hidden)
         }
     }
 

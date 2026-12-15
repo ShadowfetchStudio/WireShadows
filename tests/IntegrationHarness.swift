@@ -291,7 +291,8 @@ import Security
                 }
                 let cursor: Any = try page.next.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
                 try output(["items":rows,"next":cursor,"times":times,"setup":setup,"saved":counts.saved,
-                            "followed":counts.followed,"updates":counts.updates,"alerts":counts.alerts])
+                            "followed":counts.followed,"updates":counts.updates,"alerts":counts.alerts,
+                            "historicalSaved":counts.historicalSaved])
             } catch LibraryFailure.conflict { try output(["error":"conflict"]) }
               catch LibraryFailure.missing { try output(["error":"missing"]) }
               catch LibraryFailure.invalid { try output(["error":"invalid"]) }

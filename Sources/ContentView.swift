@@ -52,6 +52,8 @@ struct ContentView: View {
         switch panel {
         case .library:
             LibraryView(store: engine.stories, refreshSnapshot: engine.refreshRepairedSnapshot)
+        case .savedHistory:
+            LibraryView(store: engine.stories, refreshSnapshot: engine.refreshRepairedSnapshot, savedHistory: true)
         case .alerts:
             AlertsView(store: engine.stories, followedUpdates: reader.counts.updates) {
                 reader.panel = nil
