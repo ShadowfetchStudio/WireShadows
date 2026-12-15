@@ -1,6 +1,6 @@
 # Shared X parser build
 
-This development-only tool produces the single JS bundle shipped in both the Python wheel and Mac app. Node/npm/esbuild are not runtime dependencies.
+This development tool produces the bundled JavaScript parser for the Mac app and compatibility tests. Node, npm and esbuild are needed only to regenerate it.
 
 From this directory:
 
@@ -9,7 +9,7 @@ npm ci --ignore-scripts
 node build.mjs
 ```
 
-Inputs are locked in `package-lock.json`; output and SHA256 are committed under `linux/agent_newsbot/vendor/`. `build.sh` copies those exact bytes and third-party licenses into the Mac app. Setuptools includes them in the Linux package. Tests compare both engines against 24 official v3 weighted/Unicode cases and composed-draft cases.
+Inputs are locked in `package-lock.json`. The output and SHA-256 checksums live in `Resources/vendor/`. The Mac build verifies the hashes and copies the parser and licenses. Tests check 24 v3 weighted and Unicode cases plus composed drafts.
 
 Upstream: Twitter's Apache-2.0 `twitter-text` 3.1.0, MIT `twemoji-parser` 11.0.2, MIT `punycode` 1.4.1. Copies of licenses accompany the bundle. We use only text parsing; no Twemoji image assets are included.
 

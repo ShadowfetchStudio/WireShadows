@@ -11,7 +11,7 @@ The research library supports splitting reports that should never have been grou
 
 Saved drafts are never silently transplanted or combined. A split leaves original drafts/notes/bookmarks with the original story; its new child starts without drafts. A merge keeps each story's own drafts and notes. The destination remains active; the source becomes a retained record with `merged_into`. Editing, approval and research export of that retired record are blocked. Open the destination for new work.
 
-## API and Linux CLI
+## Authenticated local API
 
 All routes require the existing bridge bearer token. Fetch the current editorial state of each affected story first:
 
@@ -36,13 +36,7 @@ Example split request saved as `repair.json` (replace the example IDs, URLs and 
 
 A merge uses the same common fields, replaces `source_urls` with `target_id`, `target_revision`, and `target_editorial_version`, and sets `action` to `merge`. Both story and editorial versions are checked in the same database transaction. Unknown fields, boolean/fractional version numbers, duplicate/unknown URLs, empty reasons, moving every source, self-merges and retired destinations are rejected. Versions must be nonnegative integers no greater than 2^53−1. IDs use 1–64 ASCII letters/digits/dots/underscores/hyphens; reasons are at most 1,000 Unicode characters. Split requests select at most 100 URLs. Requests are bounded to 64 KiB and stored receipt evidence to 4 MiB.
 
-```bash
-agent-newsbot repairs --changes repair.json
-agent-newsbot repairs --receipt editorial-repair-2026-11-27-01
-agent-newsbot library --include-merged
-```
-
-The CLI applies repairs through the configured running **localhost service**, with its existing private token. It does not mutate offline behind a running server's cached batch. Receipt reads work offline from the configured journal. Linux rejects a repair with 409 while a fetch is in progress; retry after it finishes.
+In the reader, choose **Reports → Repair Grouping**. Finish an active refresh before changing memberships. New merges carry a bookmark or follow to the active destination. A split child starts unread and unfollowed. The old evidence and editorial history remain available in Research Library with **Include merged history** enabled.
 
 The POST result contains `repair` and `snapshot_error`. A non-null `snapshot_error` means the database repair committed but updating/saving the visible snapshot failed. The transaction must not be repeated under a new operation ID. Retry the **same request and operation ID**, or use the Mac sheet's **Refresh visible batch**, to refresh presentation. Inspect `/v1/status` for the snapshot warning.
 

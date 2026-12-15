@@ -1,15 +1,13 @@
 # Operations and ingestion storage
 
-Open **Operations** in the Mac toolbar. The view brings together journal storage,
+Open **Operations** in the sidebar. The view brings together journal storage,
 consumer backlog and persistent source checks. **Reload operations** takes new
 observations; it asks before discarding edited limits. Source history has its own
 reload button. Observations are separate local snapshots, not a cross-database
 transaction or a real-time uptime claim. A failed section remains visibly failed
 while other sections are available.
 
-On Linux, `agent-newsbot operations` prints the same report (exit 1 for incomplete
-observations). `agent-newsbot storage-policy` reads storage and current limits.
-The running app exposes authenticated `GET /v1/operations` and
+When enabled, the local bridge exposes authenticated `GET /v1/operations` and
 `GET/POST /v1/library/storage`; neither endpoint accepts query parameters.
 The feature is advertised as `operator_storage: 1` in capabilities.
 
@@ -57,14 +55,13 @@ that a batch cannot consume any of the reserved free space.
    pruning alone will not remove the above-ceiling block.
 5. Reload observations and retry the fetch. A failed batch was not acknowledged.
 
-Example Linux change file (bytes, not MiB):
+A storage-policy request uses byte counts.
 
 ```json
 {"expected_version":0,"max_journal_bytes":2147483648,"min_free_bytes":268435456}
 ```
 
-Apply with `agent-newsbot storage-policy --changes /absolute/path/limits.json`,
-or POST the same object to `/v1/library/storage` using the current bridge token.
+POST the object to `/v1/library/storage` using the current bridge token.
 Do not put the token in a shared change file. Policy writes are serialized with
 journal transactions. A fetch that already passed preflight is rechecked at its
 ingestion transaction; a policy cannot retroactively undo a committed batch.

@@ -1,6 +1,14 @@
 # Research library and editorial workflow
 
-The persistent library reads the story journal, independently of the current fresh batch. On macOS, choose **Library / drafts** in the toolbar. On Linux, use the CLI or authenticated localhost API below. Neither interface publishes posts or queues media downloads.
+Open **Research Library** in the sidebar or press ⌘L. The library reads retained research independently of Today. The authenticated API is optional.
+
+## Reader and bookmarks
+
+Today and desk lists use the latest snapshot. Search covers all active retained stories by default. Results use a local case-, width- and accent-folded index over titles, publisher names, excerpts, hashtags and provider observations. Apply desk, source, date, unread, saved and following filters without contacting a service. Lists load 50 rows at a time with a stable sort key and story ID. The separate Research Library queries below keep the v1 filters.
+
+Save and the research bookmark are the same flag. Saved and Following include muted groups. For bookmarks on retired records, choose the merged bookmarks link in Saved. Existing historical editorial rows stay read-only. New merges carry bookmark and follow status to the destination and retain both histories. A split child starts without inherited read, follow or bookmark state.
+
+Read flags record the selected revision. A newer revision becomes unread. Manual marking is the default. Optional marking on selection waits 750 ms and pauses in the Unread filter. **Mark Page Read** requires confirmation and aborts if any selected revision changed. **Settings → Privacy & Storage → Clear Read History** removes read flags only. Followed revisions accumulate one update per story. **Mark Seen** clears only that update. Neither action changes alert matches, approval or delivery cursors.
 
 ## Find and review
 
@@ -55,20 +63,7 @@ Editorial changes must include integer `expected_revision` and `expected_editori
 
 Requests require Content-Length, a JSON object and at most 64 KiB; chunked transfer is not supported. Authentication precedes body parsing. Errors: 400 invalid input, 401 unauthorized, 404 story missing, 405 wrong method, 409 stale revision/editorial version, 503 storage unavailable. Only a successful save increments the editorial version.
 
-## Linux CLI
-
-Set `AGENT_NEWSBOT_HOME` to the service's data folder when it differs from the default. Commands fail without creating an empty journal if no fetch has populated it yet.
-
-```sh
-agent-newsbot library --entity NASA --desk science --sort priority
-agent-newsbot library --bookmarked --limit 25
-agent-newsbot editorial STORY_ID
-agent-newsbot brief STORY_ID
-agent-newsbot editorial STORY_ID --changes change.json
-agent-newsbot preferences
-agent-newsbot preferences --changes watchlist.json
-agent-newsbot export-research STORY_ID --destination ./research
-```
+## JSON request examples
 
 Example `change.json`, using versions obtained from the preceding editorial read:
 
@@ -82,11 +77,9 @@ Example `watchlist.json`:
 {"kind":"search","name":"Space research","value":{"entity":"NASA","desk":"science"}}
 ```
 
-The CLI reads/writes the same SQLite journal as the service and applies the same concurrency and validation rules. It can run from outside the checkout when installed.
-
 ## Manual grouping repairs
 
-Select **Repair grouping…** to split source reports or merge into a previewed destination. **Include merged history** exposes retained old IDs and drafts; they cannot be exported as active stories. The Story tab shows IDs, repair reasons and related IDs. See [the complete repair contract, API and CLI](GROUP_REPAIRS.md).
+Select **Repair grouping…** to split source reports or merge into a previewed destination. **Include merged history** exposes retained old IDs and drafts; they cannot be exported as active stories. The Story tab shows IDs, repair reasons and related IDs. See [the complete repair contract and API](GROUP_REPAIRS.md).
 
 ## Saved-search notifications and review queue
 

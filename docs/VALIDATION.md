@@ -1,0 +1,43 @@
+# WireShadows 1.5.0 validation
+
+Local validation on December 15, 2026 used an Apple M6 Mac with 24 GiB of memory, macOS 27.2.1, Xcode 27.1, Swift 6.4 and Python 3.12. The native deployment target is macOS 14.0. Runtime behavior on macOS 14 still needs a separate machine check.
+
+## Original and current scope
+
+The source history starts from the existing Agent News Bot main branch at `5cbbec4ffcbff85a2805cdcbe69d0b46d3ed3048`. The baseline ARM64 build and all 445 original tests passed in an isolated checkout before changes. The original repository, releases and installed applications were left in place. This is a local build. No new remote, publication or deletion was performed.
+
+The compatibility suite exercises native ingestion, grouping, corrections, source provenance, editorial and per-platform approvals, agent capabilities, leases, bridge lifecycle, storage limits, alert matches, archives, retention and historical clients. New fixtures cover the reader, custom feeds, settings, private migration, previewed handoffs and failed-save retry. See [test commands](../CONTRIBUTING.md).
+
+## Native verification
+
+- Built with a single `arm64-apple-macos14.0` target, verified Mach-O architecture and deployment version and checked ad-hoc signing. Intel and universal selections are rejected.
+- Opened a synthetic offline profile in light and dark mode. Checked the sidebar, list selection and arrow keys, search focus and typing, read marks, bookmarks, following, report selection, timeline, editorial tools, settings and source controls. An invalid HTTP custom feed could not be added.
+- Captured app views at a 920 × 620 launch size and report panes of 370 and 710 points. The README images use the synthetic library with the sidebar hidden. The narrow report layout stacks sources. A menu-extra state loop discovered during manual testing was fixed and covered by a regression test.
+- Tested the application and research import paths with private generated data. Verified row and checkpoint reconciliation, incomplete or corrupt input rejection, new credentials, no-overwrite activation, large custom feed preferences, disabled imported feeds and a live WAL backup. Also tested the documented Terminal recipes with a fixture preferences export.
+- Tested agent handoff messages against a loopback server. The reviewed eight-story prompt arrived once and excluded private notes. Changing agent configuration prevented the handoff. No installed model or publishing workflow received a test message.
+- Limited live checks during development returned 20 Federal Reserve items through both the built-in and public clients. The built-in NASA feed returned ten. The public client refused its redirect. This is a dated spot check. The 56-entry inventory test checks configured addresses, not live availability.
+
+## Local performance runs
+
+These are observations of synthetic work on one machine. The Swift test executable is compiled without release optimization. It does not measure full window latency or publisher response times.
+
+The large fixture has 10,000 stories, 100,000 source observations and 50,000 revision events, occupying 307.2 MiB. The first reader-index build took 7.47 seconds after date parsing improvements, down from about 24 seconds. Reader page timings below are the 95th percentile of 25 samples per case from the development run.
+
+| Query | p95 |
+| --- | ---: |
+| Latest | 73.9 ms |
+| Rare text | 56.9 ms |
+| Absent text | 15.7 ms |
+| Saved | 132.2 ms |
+| Publisher order | 48.6 ms |
+| Desk | 78.5 ms |
+
+The separate ingestion harness processes 200 new reports, 200 more, the same 200 again, and 50 additional reports on existing stories. Reusing the 500 recent grouping candidates within a transaction reduced the first batch from 1.631 s to 0.301 s and the second from 3.488 s to 0.178 s. The repeated batch emitted no changes. The result was 400 stories, 450 events and 450 memberships.
+
+## Remaining checks
+
+- Independent macOS 14 runtime, full VoiceOver walkthrough, long-running refresh, sleep/wake and field tests on other hardware.
+- Live Hermes, OpenClaw and authenticated World Monitor services with owner-provided configurations. The tests use controlled endpoints and synthetic credentials.
+- A real, private library migration and reconciliation with any external agent inboxes. Tests never use a personal library.
+- Individual publisher permissions and availability for each intended use. See [source inventory](DATA_RIGHTS.md).
+- Hosted CI, Developer ID signing, notarization, publication and any repository cutover. These require a separate release decision.

@@ -4,6 +4,11 @@ import Security
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if args[1] == "source-inventory" {
+            let rows = FeedRegistry.builtIns.map { [$0.desk.title, $0.rss ? "RSS" : "Data", $0.name, $0.address] }
+            try output(["sources": rows])
+            return
+        }
         if args[1] == "refresh-workflow" {
             try output(try await RefreshWorkflow.run())
             return

@@ -5,6 +5,18 @@ It is separate from stories, editorial state, delivery acknowledgements and fres
 No provider credential, raw URL or response error body is stored in this database. Source IDs are
 SHA-256 hashes of an internal source/configuration key; friendly names identify each record.
 
+## Manage your sources
+
+Use **Sources** in the sidebar. Search by desk, host or publisher. Disabling a connection skips future refresh requests. Muting a publisher hides stories whose reports are all muted. It preserves evidence and continues retrieval. A manual check contacts the chosen source without adding stories to the journal. Persistent retry limits still apply.
+
+Use **Add Feed** to preview an RSS or Atom address and choose one of the ten RSS desks. Preview is required before saving. Up to 50 custom feeds are supported. Use a public HTTPS URL on port 443 with no credentials or fragment. Use the final feed address because redirects are refused. Numeric addresses, private names, unexpected query keys, explicit authorization fields and private network destinations are rejected. A valid-looking URL may still be blocked when resolved.
+
+The dedicated custom-feed transport checks each candidate socket, does not use an environment proxy and has a 14-second total deadline and 4 MiB response bound. The parser refuses DTDs, limits nesting and entry count, requires UTF-8 for custom feeds and extracts a bounded text excerpt. A new publisher observation cannot replace a curated observation for the same canonical URL. Disabling or removing a custom feed leaves the journal and its citations intact.
+
+Implementation references include libcurl’s [socket callback](https://curl.se/libcurl/c/CURLOPT_OPENSOCKETFUNCTION.html) and [write callback](https://curl.se/libcurl/c/CURLOPT_WRITEFUNCTION.html), plus the IANA special-purpose registries for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml). The app applies its own conservative address policy. Keep feed credentials and private links out of these fields.
+
+See the [source inventory](DATA_RIGHTS.md) for the complete configured list.
+
 ## What the records mean
 
 - `last_attempt`: when the latest owned source check began (Unix seconds, UTC).
@@ -17,9 +29,7 @@ SHA-256 hashes of an internal source/configuration key; friendly names identify 
 - `last_error`: a bounded internal code, never the provider's raw error body.
 - `circuit`: ready, probing, backoff or open, calculated when the state is read. This is not uptime.
 
-The macOS Coverage window includes reloadable persistent history. Authenticated `GET /v1/sources`
-returns the bounded history list on both platforms; it accepts no query parameters. Linux also has
-`agent-newsbot source-health`, which works without a running server. `GET /v1/capabilities`
+**Sources** shows per-feed health and **Operations** includes persistent history. Authenticated `GET /v1/sources` returns the bounded history list and accepts no query parameters. `GET /v1/capabilities`
 advertises `source_health: 1`. Reading status does not perform provider requests.
 
 RSS history is scoped to a feed **and desk**, so a feed included in two desks can populate both
@@ -65,7 +75,7 @@ It does not falsely claim persisted health. Schema/corruption/private-file check
 transaction failure preserves the previous state. These guarantees do not replace full application
 backup/restore or establish power-loss durability.
 
-## Default-feed maintenance — November 27, 2026
+## Historical feed checks from November 27, 2026
 
 The bounded repeat check is retained in [feed-replacements.json](audits/2026-11-27/feed-replacements.json).
 It records observation time, response format/count and hashes for successful feeds.

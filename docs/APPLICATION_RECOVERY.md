@@ -1,89 +1,84 @@
-# Application configuration, research and export recovery
+# Move a Mac library to WireShadows
 
-Use this workflow to archive the app's research databases together with its configuration and selected export directories. It supplements the narrower [research-only backup](RESEARCH_RECOVERY.md). It runs locally, makes no network requests and never replaces or starts an installed app/service.
+WireShadows keeps Agent News Bot intact. It uses a new application identity, a separate SQLite library and independent credentials. A verified backup is the transfer point. **Import is available before a WireShadows library exists.** It never merges into an active database.
 
-Included:
+| | Agent News Bot | WireShadows |
+| --- | --- | --- |
+| Application | `Agent News Bot.app` | `WireShadows.app` |
+| Preferences and Keychain service | `ai.shadowfetch.agentnewsbot` | `ai.shadowfetch.wireshadows` |
+| Folder inside `~/Library/Application Support/` | `AgentNewsBot` | `WireShadows` |
+| Bridge token | `AgentNewsBot/bridge.token` | `WireShadows/bridge.token` |
 
-- Research journal, drafts, approvals, bookmarks, watches/alerts, consumers and optional freshness/source-health databases, using the existing validated SQLite backup format.
-- One explicitly selected configuration file: exported macOS preferences or the Linux service's private environment file. Its bytes are preserved exactly; Linux configuration may contain provider credentials.
-- Named snapshot/research-export directory trees, including nested files and empty directories. Select every external export directory you need. `--no-exports` explicitly chooses none; there is no silent default discovery.
+## Move from Agent News Bot
 
-Bridge credentials are deliberately not restored. Files named `bridge.token` or beginning `.bridge-token-` are excluded from selected export trees and listed in the manifest. Mac Keychain secrets, OS accounts, systemd units/drop-ins, binaries and external agent inboxes/outboxes are outside this archive. Reinstall the app/service from a known release, re-enter/reconnect credentials, and back up independent agent state and customized system service files through the machine's own backup process. An app-data archive is not a bootable computer backup.
+1. Finish edits and refreshes. Quit Agent News Bot completely, including its menu bar process. Pause other writers, agents and event consumers. Preserve each consumer’s private inbox, outbox and downstream checkpoints separately.
+2. Open WireShadows. With a legacy journal in the standard Mac folder, choose **Back Up Agent News Bot**. Confirm writers have stopped. Choose a trusted, private parent folder outside both application directories. The assistant makes a new dated folder, verifies the archive and offers **Review for Import**. It checks for a running legacy bundle. It cannot detect every external writer.
+3. If you already have an archive, choose **Import Backup** and select the folder containing `manifest.json`. Use a trusted Mac application archive or research backup. Select the snapshot root if available. The default label `snapshots` restores the current feed to `Exports`. Other selected backup roots become `Imported Exports/<label>`.
+4. Check counts and settings. Ordinary preferences are optional. They include desks, disabled built-ins, refresh choices, appearance, reading preferences, market symbols, weather city and the preferred bridge port. Restoring automatic refresh can contact publishers on launch. Custom feeds have their own checkbox. They are revalidated, deduplicated and imported **paused**. Review addresses before enabling each one in Sources.
+5. Choose **Import and Open**. The app checks the archive again, restores to a private sibling directory, validates journal rows and consumer checkpoints, builds the reader index and runs SQLite integrity checks. A single exclusive rename activates the result only if the destination still does not exist.
+6. Before reconnecting anything, inspect Saved, Following, Research Library, alert matches, notes, drafts, approvals, repair history and revision counts. A research-only import has no latest feed until the next refresh. Look in Search or the library for retained stories.
 
-## Prepare a quiet recovery point
+Use **Start Fresh** only if you want a separate empty library. It leaves the old data where it is. If you already created a WireShadows library, back it up and verify it before moving it aside while the app is quit. Keep both copies. Relaunching with the standard folder absent presents the first-launch choices again.
 
-Finish pending edits/fetches, quit the Mac app or stop the Linux service, and pause external CLI writers and consumers. `--writers-stopped` records your explicit choice; the helper cannot prove that every external writer is stopped. It checks file inventories and metadata around copying and rejects detected changes, but this is not an atomic filesystem snapshot across databases, config and exports. Each research database has its own SQLite snapshot boundary.
+## What the archive contains
 
-Keep archives private. New directories are 0700 and files 0600, but **the archive is not encrypted**. Do not upload it as a release asset or commit it to GitHub. It contains research, notes and possibly Linux provider secrets. The command prints inventory/hashes, not configuration contents. SHA-256 verifies bytes relative to the manifest; it does not authenticate the creator of an archive.
+The native legacy backup includes the journal, optional cache and source-health databases, a Mac defaults export and the standard `Exports` tree when present. Use the command-line workflow below to include additional exported research folders. Empty export directories are preserved. A recognized pair of older linked latest/timestamped snapshots is copied as independent files. Other links, special files and unsafe paths are rejected.
 
-## Linux
+Bridge credentials, Keychain items, agent state outside the selected folders, installed software and system settings are excluded. The defaults export and arbitrary files in selected export folders may themselves contain sensitive data. The importer never installs the raw defaults file. Provider endpoints, secrets and agent-enabling flags are excluded from the import settings.
 
-Run as the service's data owner after stopping the selected instance. Substitute its actual home, private configuration file and shared/export locations; inspect your install configuration rather than assuming the example paths.
+**Backups are unencrypted.** Use private storage, preferably on an encrypted volume. Keep the entire folder and manifest together. Avoid opening the archive in programs that write extra files into it. Verification compares contents to the manifest and checks supported schemas. Trust the source of the archive separately.
 
-```sh
-agent-newsbot backup-application \
-  --platform linux --writers-stopped \
-  --home "$HOME/.local/share/agent-news-bot" \
-  --config "$HOME/.config/agent-news-bot/config.env" \
-  --exports "snapshots=$HOME/.local/share/agent-news-bot/shared" \
-  --exports "research=$HOME/NewsBot-research" \
-  --destination "$HOME/NewsBot-application-backup"
-agent-newsbot verify-application --backup "$HOME/NewsBot-application-backup"
-agent-newsbot restore-application \
-  --backup "$HOME/NewsBot-application-backup" \
-  --destination "$HOME/NewsBot-application-recovered"
-```
+## Make a full backup from Terminal
 
-Omit an unused `--exports` entry; a selected missing folder fails visibly. If no export folders are needed, use `--no-exports` instead. Export labels must be unique, 1–64 letters/digits/dashes/underscores, starting with a letter or digit. Up to 32 roots are supported. Paths with spaces must be quoted as above.
+Use Python 3.10 or newer with SQLite and JSON support. The helpers use only the standard library. In a source checkout they live in `tools/recovery`. For a local build use `"$PWD/build/WireShadows.app/Contents/Resources"` as the resource directory.
 
-## macOS
-
-With the app quit, export its preferences through the supported `defaults` command into a new private staging location. This captures ordinary preferences, not Keychain items. Production uses domain `ai.shadowfetch.agentnewsbot`; isolated development runs use a different path-derived domain.
+Quit the app and stop all writers first. The example below saves a **WireShadows** library. To back up Agent News Bot instead, set `library=AgentNewsBot` and `domain=ai.shadowfetch.agentnewsbot` together. Choose a private destination outside the library.
 
 ```sh
-umask 077
-mkdir "$HOME/NewsBot-preferences-stage"
-defaults export ai.shadowfetch.agentnewsbot "$HOME/NewsBot-preferences-stage/settings.plist"
-python3 "/Applications/Agent News Bot.app/Contents/Resources/application_recovery.py" backup-application \
-  --platform macos --writers-stopped \
-  --home "$HOME/Library/Application Support/AgentNewsBot" \
-  --config "$HOME/NewsBot-preferences-stage/settings.plist" \
-  --exports "snapshots=$HOME/Library/Application Support/AgentNewsBot/Exports" \
-  --destination "$HOME/NewsBot-application-backup"
-python3 "/Applications/Agent News Bot.app/Contents/Resources/application_recovery.py" verify-application \
-  --backup "$HOME/NewsBot-application-backup"
-python3 "/Applications/Agent News Bot.app/Contents/Resources/application_recovery.py" restore-application \
-  --backup "$HOME/NewsBot-application-backup" \
-  --destination "$HOME/NewsBot-application-recovered"
+(
+  set -eu
+  umask 077
+  resources="/Applications/WireShadows.app/Contents/Resources"
+  library=WireShadows
+  domain=ai.shadowfetch.wireshadows
+  profile="$HOME/Library/Application Support/$library"
+  work="$(mktemp -d "$HOME/$library-Backup.XXXXXXXX")"
+  defaults export "$domain" "$work/preferences.plist"
+  if [ -d "$profile/Exports" ]; then
+    set -- --exports "snapshots=$profile/Exports"
+  else
+    set -- --no-exports
+  fi
+  python3 -I -B -S "$resources/application_recovery.py" backup-application \
+    --platform macos --writers-stopped --home "$profile" \
+    --config "$work/preferences.plist" "$@" --destination "$work/archive"
+  python3 -I -B -S "$resources/application_recovery.py" verify-application \
+    --backup "$work/archive"
+  printf 'Verified folder to import  %s\n' "$work/archive"
+)
 ```
 
-Select additional Research export folders with additional named `--exports` arguments. Python 3.10+ is needed for the standalone helper; it needs no installed app dependencies. Ordinary native app use does not require Python. From source, use `linux/agent_newsbot/application_recovery.py`. The installed Linux CLI dispatches these commands before reading runtime configuration, so broken provider configuration does not prevent recovery.
+The parent also holds a private copy of the exported preferences. Select the **archive** subfolder in WireShadows. For additional research trees, supply one `--exports "label=/absolute/folder"` per root instead of `--no-exports`. Use up to 32 simple labels, such as `snapshots` and `research`. Each must start with a letter or number and contain at most 64 letters, numbers, underscores or hyphens. Keep export trees separate from application data and backups.
 
-## Verify and activate deliberately
+Command-line defaults are 512 MiB and 60 seconds per operation. If necessary, put `--max-bytes 8589934592 --timeout 240` on each operation. The maximum is 8 GiB and 600 seconds. The assistant uses up to 8 GiB and a 240-second helper budget per verification or copy. Leave extra free space for the restored data, temporary files, search index and 64 MiB reserve. The Mac preferences export is limited to 512 KiB. SQLite copies are individually consistent. Exports are inventory-checked before and after copying. A single simultaneous filesystem snapshot is outside this format.
 
-A successful restore creates:
+## Inspect a restore separately
 
-```text
-NewsBot-application-recovered/
-  home/                         # restored databases and research RECOVERY.json
-  configuration/config.env      # Linux, or settings.plist on macOS
-  exports/<selected label>/     # preserved selected directory trees
-  APPLICATION_RECOVERY.json     # file hashes, research receipt, activation=false
+The optional command below creates a new private directory. Use a new name for each attempt. It does not activate the copy.
+
+```sh
+python3 -I -B -S "$resources/application_recovery.py" restore-application \
+  --backup "$archive" --destination "$new_inspection_folder"
 ```
 
-1. Read `APPLICATION_RECOVERY.json`, compare important stories/drafts/exports, and verify the original archive. The research restore clears old worker/probe leases, advances backed-up consumer generations and resets offered positions to acknowledged positions. It does not erase editorial state or automatically approve anything.
-2. Review configuration before use. Old home/shared paths, host addresses, models and ports may need adjustment. Configuration is copied as data, never executed or automatically applied. A successful byte check does not establish that every old setting works on a new machine.
-3. Keep the current installation stopped and retain its own separate backup. For Linux, select the recovered `home/` with `AGENT_NEWSBOT_HOME`, copy/review the recovered environment file at the intended private config location, and set `AGENT_NEWSBOT_SHARED` to the intended restored snapshots folder. Match ownership to the service account. Recreate/review custom service drop-ins and use the staged installer/health workflow in [Linux upgrades](LINUX_UPGRADES.md).
-4. On Mac, keep the current home as a rollback copy, place recovered home contents at the intended app support location and put the selected snapshots tree at that home's `Exports/`. Import the recovered preferences into the intended domain with `defaults import DOMAIN /absolute/path/to/settings.plist` while the app is quit. For production, DOMAIN is `ai.shadowfetch.agentnewsbot`; a test-home run needs its isolated domain. Re-enter Keychain credentials through Settings. Do not point production at a random test domain or expect a test-path launch to share production Keychain items.
-5. Start only the selected installation. Confirm stored research, restored snapshots, provider settings and bridge health before resuming fetches. Source connectivity/reply verification is a new check, not inherited from backup.
-6. Obtain the new bridge token and reconnect consumers explicitly. Reconcile downstream inboxes/outboxes before resuming external effects: an older backup can replay work already published elsewhere, and events recorded after it are absent. Do not run old and recovered consumer instances against the same publishing workflow.
+Set `resources`, `archive` and `new_inspection_folder` in your current shell first. Inspect `APPLICATION_RECOVERY.json`, `home/`, `configuration/` and `exports/` privately. For first launch, select the original verified **backup**, rather than an inspection restore.
 
-The helper deliberately performs none of those activation steps. It never stops a production service, modifies preferences, overwrites an existing home, or reconnects an agent. Restoring both research and exports does not make separately captured snapshots newer than their recorded time.
+## Consumers, failures and rollback
 
-## Bounds and failure behavior
+- The activated library contains `WireShadows-Import.json`. Compare its source counts and the archive manifest. The importer checks stable story, member, alias, event, alert and editorial records before native indexing. Older journals may acquire additional compatibility aliases.
+- Restored consumer cursors are preserved. Offered positions reset to the committed cursor, old leases clear and each generation advances. Reconcile downstream effects before reenabling delivery. A backup may predate later work. Use idempotent event processing and the [consumer recovery guide](CONSUMER_RECOVERY.md).
+- A new private `bridge.token` is provisioned on import. The bridge, agent discovery and World Monitor start disabled. Re-enter any optional credentials under Settings → Advanced. Check ports before enabling the bridge. On a conflict, select another port or quit the known old listener. Never terminate an unknown process.
+- Failed attempts can leave private `.WireShadows-Import-…` folders or incomplete backup markers. Keep these separate for inspection. Do not remove a marker to bypass validation. Use a fresh destination after resolving disk, permission, schema or checksum problems.
+- To return to the old app, pause consumers, preserve any new WireShadows work with a verified backup, quit WireShadows and reopen the original application against its original profile. The two journals diverge after cutover. No automatic reverse synchronization takes place. Keep both sets of credentials separate.
 
-Defaults: 512 MiB combined payload budget, 60 seconds, and a 64 MiB free-space reserve. `--max-bytes` accepts 1 MiB–8 GiB; `--timeout` accepts 1–600 seconds. Configuration is limited to 64 KiB, manifests to 8 MiB, export roots to 30 nested directory levels, and the total archive inventory to fewer than 10,000 entries (including reserved metadata). Choose an external destination whose parent exists; it must not be inside selected sources. Existing destinations, even empty ones, are never reused.
-
-Linked/hard-linked/special files, invalid archive paths, altered hashes, unexpected entries, detected source changes, and exhausted size/time/space limits fail. Partial output retains `INCOMPLETE.json`; failed restored research also retains its protective marker where storage permits. A finalization error attempts to reinstate the markers. After any failed command, do not activate the destination even if a failed storage device prevented a marker write. Never activate such a folder or delete its marker to force it open. Retry into another new destination after resolving the issue. No automatic deletion of partial archives occurs.
-
-Only the declared configuration and selected export roots are covered. Other files remain untouched and are not silently included. Neither application recovery nor archival pruning implements upstream hosted-content expiry across every copy; see [data rights](DATA_RIGHTS.md).
+For an online journal copy without settings and export trees, use **File → Back Up Research**. See [research recovery](RESEARCH_RECOVERY.md).

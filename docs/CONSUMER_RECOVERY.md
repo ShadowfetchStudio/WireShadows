@@ -59,14 +59,9 @@ Leases are optional and use the host clock. An unleased consumer may be read by 
 
 Invalid commands return 400; missing consumers 404; generation/lease conflicts 409; storage failures 503. On 409, read status and reconcile—do not blindly reset or acknowledge with a newly fetched generation.
 
-## Linux administration
+## WireShadows migration
 
-```sh
-agent-newsbot consumers
-agent-newsbot consumers --changes consumer-command.json
-```
-
-The file uses the same command object as the API. Set `AGENT_NEWSBOT_HOME` to the service data folder when needed. The command never creates a missing news journal.
+Pause consumers and keep their durable inbox and outbox. Import the verified archive before enabling the bridge. Reconcile each acknowledged cursor with downstream effects and obtain a new generation and lease. Update the token path to `~/Library/Application Support/WireShadows/bridge.token`. Stop the old listener or choose a separate port. Configure **Settings → Advanced → Agents & Bridge** and verify `GET /v1/capabilities`. Never send either credential to the wrong process.
 
 ## Reference consumer
 
@@ -74,7 +69,7 @@ The file uses the same command object as the API. Set `AGENT_NEWSBOT_HOME` to th
 
 ```sh
 python examples/reliable_consumer.py \
-  --token-file /path/to/bridge.token \
+  --token-file "$HOME/Library/Application Support/WireShadows/bridge.token" \
   --consumer research-inbox \
   --inbox /path/to/private/research-inbox.sqlite
 ```

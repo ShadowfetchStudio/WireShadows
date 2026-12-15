@@ -2,7 +2,7 @@
 
 ## Actionable article links
 
-Both runtimes require HTTP or HTTPS article URLs with a host, a valid port and no embedded username/password. Control characters, backslashes (including percent-encoded forms), malformed escaping, non-web schemes and invalid host labels are rejected. Identity canonicalization is deliberately separate: normalizing an old URL is not permission to open it.
+WireShadows requires HTTP or HTTPS article URLs with a host, a valid port and no embedded username/password. Control characters, backslashes (including percent-encoded forms), malformed escaping, non-web schemes and invalid host labels are rejected. Identity canonicalization is deliberately separate: normalizing an old URL is not permission to open it.
 
 RSS and Hacker News skip invalid links and report degraded coverage. World Monitor validates the original link before normalization can remove user information. Journal ingestion rejects an invalid input batch rather than retaining partially accepted rows. Native story opening, source links and agent handoffs apply the same policy. Draft generation refuses invalid primary URLs; editorial generation, approval and research exports validate all source links.
 
@@ -22,7 +22,7 @@ New groups carry `grouping_policy: equivalent-wording-v1`. Older groups encounte
 
 ## Native bridge credentials
 
-The Mac loads one cached credential from `bridge.token`. An unreadable, invalid, non-regular, symlinked or unowned token file is an error; it does not cause silent token replacement. Startup leaves the bridge offline and shows the file path and repair/reload action. An existing valid token is retained and tightened to mode 0600.
+When the bridge is enabled, the app loads one cached credential from `bridge.token`. An unreadable, invalid, non-regular, symlinked or unowned token file is an error; it does not cause silent token replacement. Startup leaves the bridge offline and shows the file path and repair/reload action. An existing valid token is retained and tightened to mode 0600.
 
 Creation uses 32 random bytes encoded as 64 hexadecimal characters, a private staged file, synchronization and exclusive atomic publication. Cooperating processes serialize creation/rotation through a bounded file lock. The token itself is never placed in logs.
 
@@ -37,4 +37,4 @@ The rotation test exercises the actual listener: the former token receives 401, 
 
 Regression coverage includes cross-runtime URL fixtures, actual RSS rejection/coverage, legacy snapshot and export blocking, distinct-event grouping, equivalent-headline grouping, unchanged source identity after corrections, and immutable prior events. Native credential fixtures cover concurrent creators, private mode, directory/symlink/invalid-file failures, stale rotation requests and live-listener rotation. All fixtures use isolated temporary data and synthetic credentials.
 
-This document records the scoped link/grouping/credential repair batch. The [release checklist](RELEASE_CHECKLIST.md) and [release notes](RELEASE_NOTES_1.2.0.md) track subsequent implementation, publication evidence and integration/accessibility limitations.
+See [current validation](VALIDATION.md) for test scope and limitations.

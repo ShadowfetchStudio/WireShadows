@@ -298,7 +298,10 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     create = sub.add_parser('backup-application')
     create.add_argument('--home', required=True); create.add_argument('--config', required=True)
-    create.add_argument('--platform', choices=sorted(CONFIG_NAMES), required=True)
+    # Historical test clients still import this module for v1 archive parity.
+    # The standalone Mac helper only creates Mac application archives.
+    platforms = sorted(CONFIG_NAMES) if __package__ == 'agent_newsbot' else ['macos']
+    create.add_argument('--platform', choices=platforms, required=True)
     create.add_argument('--destination', required=True); create.add_argument('--writers-stopped', action='store_true')
     choice = create.add_mutually_exclusive_group(required=True)
     choice.add_argument('--exports', action='append', metavar='LABEL=FOLDER')

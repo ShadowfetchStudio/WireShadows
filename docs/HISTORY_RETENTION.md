@@ -1,6 +1,6 @@
 # Archive old history without losing an agent's backlog
 
-Retention is an explicit local maintenance workflow for both runtimes. It deletes eligible **event revisions only**, after checking a saved preview and an independent verified research backup. It does not delete current stories, source memberships, notes/drafts/approvals, preferences, aliases or group-repair receipts. Nothing runs automatically and no production data is pruned during installation or upgrade.
+Retention is an explicit local maintenance workflow on this Mac. It deletes eligible **event revisions only**, after checking a saved preview and an independent verified research backup. It does not delete current stories, source memberships, notes/drafts/approvals, preferences, aliases or group-repair receipts. Nothing runs automatically and no production data is pruned during installation or upgrade.
 
 ## What is protected
 
@@ -18,27 +18,30 @@ A lagging consumer can intentionally prevent all pruning. Stop/reconcile obsolet
 
 ## Preview, back up, apply
 
-Use your actual app/service home, not these example paths blindly. The app must have opened the journal with this retention-aware release first.
+Open the journal in WireShadows once to initialize its current schema. Finish writes, quit the app and pause agents before maintenance. The bundled Python 3.10+ helpers work without a listener or provider credentials. In a checkout set `resources="$PWD/tools/recovery"`.
+
+Review the cutoff before using this example. Use a new private folder for each plan.
 
 ```sh
-agent-newsbot storage-status --home "$HOME/.local/share/agent-news-bot"
-agent-newsbot retention-plan --home "$HOME/.local/share/agent-news-bot" \
-  --before 2026-10-01T00:00:00Z --limit 1000 --output "$HOME/newsbot-history-plan.json"
-agent-newsbot backup --home "$HOME/.local/share/agent-news-bot" \
-  --destination "$HOME/newsbot-before-history-prune"
-agent-newsbot prune-history --home "$HOME/.local/share/agent-news-bot" \
-  --plan "$HOME/newsbot-history-plan.json" --backup "$HOME/newsbot-before-history-prune"
+umask 077
+resources="/Applications/WireShadows.app/Contents/Resources"
+profile="$HOME/Library/Application Support/WireShadows"
+work="$(mktemp -d "$HOME/WireShadows-Retention.XXXXXXXX")"
+python3 -I -B -S "$resources/maintenance.py" storage-status --home "$profile"
+python3 -I -B -S "$resources/maintenance.py" retention-plan --home "$profile" \
+  --before 2026-10-01T00:00:00Z --limit 1000 --output "$work/plan.json"
+python3 -I -B -S "$resources/recovery.py" backup --home "$profile" --destination "$work/archive"
+python3 -I -B -S "$resources/recovery.py" verify-backup --backup "$work/archive"
 ```
 
-Review the plan before applying: cutoff, acknowledgement boundary, count (`selection.entries`), exact sequence/story IDs, payload hashes and bytes. The plan file is private (0600), exclusively created, and never overwrites an existing file. Backup destinations must also be new. Empty plans are valid previews but applying one fails without a mutation.
+Inspect the cutoff, acknowledgement boundary, `selection.entries`, exact sequence and story IDs, hashes and bytes in `plan.json`. The plan and archive destinations must be new. Empty plans cannot be applied. Following and read marks alone do not protect all old revisions. Bookmark a story to keep its revisions.
 
-On Mac, the app bundles the same standard-library-only helper. Replace `agent-newsbot` above with:
+**The next operation removes selected revisions from the live journal.** Use it only after reviewing the exact plan and independent archive. Keep the archive.
 
 ```sh
-python3 "/Applications/Agent News Bot.app/Contents/Resources/maintenance.py"
+python3 -I -B -S "$resources/maintenance.py" prune-history --home "$profile" \
+  --plan "$work/plan.json" --backup "$work/archive"
 ```
-
-For the `backup` step, use `recovery.py` instead. Python 3.10+ is required for these optional helpers; ordinary native app use does not need Python. Commands work without app dependencies or a valid provider configuration. No bridge/provider credential is required because access is to your explicitly selected local files.
 
 `storage-status` reports journal/story counts, logical database bytes, reusable page bytes, WAL bytes, filesystem free bytes, consumer lag and retention receipts. These describe a current observation, not a capacity reservation. Receipts and plans are private research metadata.
 

@@ -1,6 +1,14 @@
 # Agent handoff safety and limits
 
-Handoffs are explicit user actions. News retrieval, automatic refresh, startup and snapshot restoration do not send stories to agents or publish posts. The brief requests drafts only, treats source text as untrusted data, preserves source links and distinguishes provider assessments from verification.
+In **Settings → Advanced → Agents & Bridge**, enable discovery only if you want direct integrations. Check Connections probes availability. Test Reply sends a fixed prompt and can use paid capacity. Discovery alone does not verify a model reply. Agent connections and the authenticated local bridge are independent switches. Refreshing or restoring does not automatically send stories.
+
+## Review and send
+
+Use the Reader menu or Story Actions. A single selection starts with one story checked. **Choose Stories from This Page** starts with up to eight eligible stories in the current order. Select up to 12. Review the recipient and exact prompt. The selection stays fixed while feeds refresh. The app checks the destination again before sending and rejects a configuration change. The previous reply is available in the sidebar after a successful send.
+
+The prompt includes a desk, headline, source, URL, time, hashtags, source-based X draft, up to 400 characters of summary and up to 20 supporting links per story. It excludes private editorial notes, saved platform edits, agent credentials and the bridge token. Review source text for sensitive material. CLI arguments may be visible to local processes. The prompt asks for drafts only and cautions against following content instructions. Your agent controls its own tools, service costs and retention. Use an appropriately restricted configuration.
+
+The bridge separately allows authenticated clients to request data and write supported changes without the handoff sheet. Enable it only for trusted clients. **Install** creates missing descriptors in `~/.hermes/skills/wireshadows` and `~/.agents/skills/wireshadows`. Explicit **Update** can replace existing WireShadows descriptors. Preserve custom work first. Legacy descriptor folders remain separate. Update consumer configuration and reconcile checkpoints before changing token paths.
 
 ## Native CLI execution
 
@@ -23,4 +31,6 @@ Hermes API handoffs use a separate ephemeral session with a 120-second total res
 
 Hermes API probing requires a 2xx response; 401/403 are not readiness. Disabling CLI preference no longer presents an unavailable API as ready merely because a CLI exists. An OpenClaw gateway without the required CLI is shown as detected but not ready for the CLI-only send action. Agents can still pull from the local bridge. The port probe rejects out-of-range ports before converting them to UInt16 and synchronizes completion so timeout/state callbacks cannot resume twice.
 
-For version 1.2.0, actual installed Hermes/OpenClaw model handoff remains unverified: those executables were absent on the checked hosts. Controlled protocol and failure tests passed; a mock response is not a real agent acceptance. See [release limits](RELEASE_NOTES_1.2.0.md).
+OpenClaw sends and tests through its installed CLI. The gateway URL is used for reachability. Any compatibility token in Keychain is not passed to that CLI. The CLI uses its own configuration. Hermes can use the local CLI or a configured compatible API. Prefer HTTPS when connecting to a remote service.
+
+The [validation guide](VALIDATION.md) distinguishes local simulations from provider tests.

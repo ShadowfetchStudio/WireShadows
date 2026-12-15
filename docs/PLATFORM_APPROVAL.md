@@ -12,7 +12,7 @@ The **Whole-package state** control still applies a decision to all four platfor
 
 When retained sources change to a new story revision, previously approved platform decisions become Needs review. The Library's Needs review filter includes those stories, even when only one platform had been approved. Re-approval is an explicit review of the saved text against the currently displayed revision. Group split/merge marks all affected platform drafts Needs review and clears approval revisions, including copied child drafts.
 
-## API and CLI
+## Authenticated API
 
 Capability discovery advertises `platform_approval: 1`. The existing editorial endpoint accepts two additional fields:
 
@@ -25,7 +25,7 @@ Capability discovery advertises `platform_approval: 1`. The existing editorial e
 }
 ```
 
-Send this object to `POST /v1/library/editorial?id=STORY_ID`, or save it as a file for `agent-newsbot editorial STORY_ID --changes change.json`. Both existing revision/version checks remain mandatory. A stale request returns 409; invalid decisions or missing required text return 400, without saving a partial change.
+Send this object to `POST /v1/library/editorial?id=STORY_ID` through the enabled local bridge. Both existing revision/version checks remain mandatory. A stale request returns 409; invalid decisions or missing required text return 400, without saving a partial change.
 
 - `draft_patch` is a nonempty subset of the five existing draft fields. Unspecified fields are preserved, and initially missing fields become empty strings. The legacy `drafts` operation still accepts the complete five-field object.
 - Choose exactly one of `draft_patch`, `drafts`, or `generate: true` for a draft operation.

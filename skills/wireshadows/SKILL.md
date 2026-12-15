@@ -8,11 +8,13 @@ version: 1.5.0
 
 WireShadows is a native macOS newsroom. It keeps a local SQLite freshness ledger (with 30-day retention, `ETag`/`If-Modified-Since` RSS caching, and conservative equivalent-wording grouping) and exposes a repeatable fresh snapshot plus a durable story/event journal.
 
-Use **Settings → Agents & Bridge → Install agent skills** (or **Update existing skills…** to refresh older copies) to create descriptors at `~/.hermes/skills/wireshadows/SKILL.md` and `~/.agents/skills/wireshadows/SKILL.md` referencing the `0600` token file (never embedding the raw token in plaintext):
+Use **Settings → Advanced → Agents & Bridge → Install agent skills** (or **Update existing skills…** to refresh older copies) to create descriptors at `~/.hermes/skills/wireshadows/SKILL.md` and `~/.agents/skills/wireshadows/SKILL.md` referencing the `0600` token file (never embedding the raw token in plaintext):
 
 ```text
 ~/Library/Application Support/WireShadows/bridge.token
 ```
+
+The bridge is off by default. Enable it explicitly. Pause older clients, switch to this token file, check the active listener and reconcile consumer generations after importing a backup. The unauthenticated health field `app` is now `WireShadows`. Feature negotiation still uses API v1.
 
 ## Default endpoints
 
@@ -41,7 +43,7 @@ Use **Settings → Agents & Bridge → Install agent skills** (or **Update exist
 
 Header: `Authorization: Bearer $(cat ~/Library/Application\ Support/WireShadows/bridge.token)` (or `X-Agent-Token`).
 
-Do not invent URLs. Use `tweet` and `hashtags` when drafting social posts. Never print the bearer token in public channels.
+Do not invent URLs. Use `tweet` and `hashtags` when drafting social posts. Never print, export, log or include the bearer token in prompts.
 
 ## Durable story delivery
 

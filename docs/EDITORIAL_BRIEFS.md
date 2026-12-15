@@ -1,6 +1,6 @@
 # Source-linked editorial briefs
 
-Choose **Library / drafts → Open story and drafts → Brief** on macOS, run `agent-newsbot brief STORY_ID` on Linux, or read authenticated `GET /v1/library/brief?id=STORY_ID`. The capability is `editorial_brief: 1`. The API accepts only a nonempty `id` query parameter, supports GET only and returns the brief directly. A legacy identity alias resolves to the retained canonical story. Unknown stories return 404; invalid query fields return 400.
+Choose **Edit and Drafts → Brief** or read authenticated `GET /v1/library/brief?id=STORY_ID`. The capability is `editorial_brief: 1`. The API accepts only a nonempty `id` query parameter, supports GET only and returns the brief directly. A legacy identity alias resolves to the retained canonical story. Unknown stories return 404; invalid query fields return 400.
 
 A brief combines:
 

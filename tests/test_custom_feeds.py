@@ -38,6 +38,15 @@ def test_custom_sources_survive_relaunch_and_stay_disabled(swift_harness, tmp_pa
     assert all(row.values()), row
 
 
+def test_documented_inventory_matches_enabled_registry(swift_harness):
+    sources = swift(swift_harness, "source-inventory")["sources"]
+    assert sum(row[1] == "RSS" for row in sources) == 52
+    assert len(sources) == 56
+    text = (ROOT / "docs/DATA_RIGHTS.md").read_text()
+    lines = [line for line in text.splitlines() if " | RSS | " in line or " | Data | " in line]
+    assert lines == [f"| {desk} | {kind} | [{name}]({url}) |" for desk, kind, name, url in sources]
+
+
 def test_custom_preview_cache_and_attribution(swift_harness, tmp_path):
     excerpt = "A source excerpt that is longer than the publisher’s original."
     xml = '<rss xmlns:content="https://example.org/modules/"><channel><item><title>Fixture</title>'

@@ -1,12 +1,12 @@
 # Saved-search alerts and correction review
 
-Saved searches can now become **local notification subscriptions**. An enabled subscription records future matching story revisions in a persistent inbox. The Mac toolbar shows unread count, and the inbox refreshes while open. Linux and other local clients use the authenticated API or CLI. There are no email, push-service, OS notification permission, external transmission or automatic publishing actions.
+An enabled saved-search alert records future matching revisions in a persistent local inbox. **Alerts** in the sidebar shows the unread count. The inbox refreshes while open. Authorized local clients can use the optional API. The app does not send email, push notifications or automatic posts.
 
 ## Native workflow
 
 1. Open **Research library**, choose search/entity/desk/source/provider/state/bookmark/mute filters and enter a watchlist name. **Save filters** saves the ordinary reusable search; **Watch for changes** additionally creates or updates an alert with that name.
 2. Alerts apply to active stories. Turn off **Include merged history** before enabling a watch. Sort and pagination are presentation settings and are not subscription filters.
-3. Use the toolbar bell/count or **Alerts inbox**. The inbox shows the matched revision, the story's current revision and the subscription version. If the story changed again after a match, review its current report and retained history. A matched title displayed in the inbox is the current retained title, not a claim that an older headline still applies.
+3. Use **Alerts** in the sidebar or **Alerts inbox**. The inbox shows the matched revision, the story's current revision and the subscription version. If the story changed again after a match, review its current report and retained history. A matched title displayed in the inbox is the current retained title, not a claim that an older headline still applies.
 4. **Open current story** opens its editorial details (or its merge destination). **Mark seen** acknowledges only that inbox item. It does not approve anything, change notes/drafts or advance an agent delivery cursor. A newer match arriving before the click is committed causes a conflict and requires reloading.
 5. **Pause** leaves the inbox intact and stops new notifications. **Resume** starts with future revisions; it does not backfill the paused interval. Changing filters likewise applies only to future revisions. The app or service must be running and ingesting reports; closing it does not schedule background OS notifications. Existing inbox rows retain the filter version that matched them.
 6. **Remove** explicitly removes a subscription and its inbox metadata after the app's confirmation; research, drafts, history and agent checkpoints stay. The separate ordinary saved search is unchanged. Deleting saved filters likewise does not silently remove their independent alert.
@@ -19,7 +19,7 @@ Matching uses the same library SQL predicates, without library pagination. Up to
 
 Each subscription/story pair has one inbox row. Later matching revisions update that row and make it unread again; already-seen revisions are not re-emitted on restart. Intermediate matching revisions are **coalesced**, not delivered individually. The research journal remains the event history. Agents requiring every event must use their independent durable consumer stream, not this inbox.
 
-Story/event writes and matching inbox updates share one transaction in both runtimes. A failed inbox write prevents that ingestion/repair transaction from committing. Independent app/CLI writers are serialized by SQLite, and version checks reject stale subscription edits. A durable monotonically increasing subscription clock prevents an old editor from overwriting a deleted-and-recreated name.
+Story/event writes and matching inbox updates share one journal transaction. A failed inbox write prevents that ingestion/repair transaction from committing. Independent app/CLI writers are serialized by SQLite, and version checks reject stale subscription edits. A durable monotonically increasing subscription clock prevents an old editor from overwriting a deleted-and-recreated name.
 
 Subscriptions, inbox read positions and their clock are private journal data, included in research backup/restore. Old backups without alert tables remain readable; the current app initializes empty alert state. Unread matches protect their referenced event from history pruning, even when subsequent corrections no longer match. Marking them seen releases that additional retention protection; bookmarks, latest revisions, drafts/approvals and agent checkpoints retain their independent protections. Deleting a subscription removes its unread retention holds.
 
@@ -57,14 +57,3 @@ An identical seen request is idempotent while that same match remains current. A
 ```
 
 Invalid commands return 400, missing subscription/match 404, stale versions/sequence or subscription capacity 409, and storage failures 503. Unknown fields are rejected. After an ambiguous subscribe/delete response, read current state before retrying; do not assume the mutation failed. No response means no proof of rollback.
-
-## Linux CLI
-
-```sh
-agent-newsbot alerts
-agent-newsbot alerts --unread false --name "Lunar launches" --limit 50
-agent-newsbot alerts --changes alert-command.json
-agent-newsbot library --status needs_review --include-muted --sort priority
-```
-
-The change file uses the API's POST format and is limited to 64 KiB. Select the actual service home through `AGENT_NEWSBOT_HOME` when needed. The CLI does not create a missing research journal or contact a publisher/model to read alerts. Alert queries and mutations are also covered by the shared research recovery and history-retention tools.

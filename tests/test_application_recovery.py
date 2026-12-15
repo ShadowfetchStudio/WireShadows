@@ -219,8 +219,10 @@ def test_verifier_rejects_linked_archive_directory(inputs,tmp_path):
 def test_cli_requires_explicit_exports_scope_and_unique_labels(inputs,tmp_path):
     home,config,exports,_=inputs
     base=[sys.executable,'-S',str(ROOT/'tools/recovery/application_recovery.py'),'backup-application',
-          '--home',str(home),'--config',str(config),'--platform','linux','--destination',str(tmp_path/'archive'),'--writers-stopped']
+          '--home',str(home),'--config',str(config),'--platform','macos','--destination',str(tmp_path/'archive'),'--writers-stopped']
     assert subprocess.run(base,capture_output=True).returncode==2
+    retired = ['linux' if item == 'macos' else item for item in base]
+    assert subprocess.run(retired+['--no-exports'],capture_output=True).returncode==2
     result=subprocess.run(base+['--exports','a='+str(exports),'--exports','a='+str(exports)],capture_output=True)
     assert result.returncode==1
     assert not (tmp_path/'archive').exists()

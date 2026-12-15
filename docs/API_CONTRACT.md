@@ -1,5 +1,7 @@
 # API capabilities and error contract
 
+The bridge is off by default. Enable it in **Settings → Advanced → Agents & Bridge**. It binds IPv4 loopback at `http://127.0.0.1:18765` unless you choose a different port. Authenticate with `Authorization: Bearer <token>` or `X-Agent-Token`. The token is stored in `~/Library/Application Support/WireShadows/bridge.token`. It grants read and write access. Keep it private.
+
 Read authenticated `GET /v1/capabilities` before using optional workflows. It accepts no query parameters. `/health` remains the only public endpoint, for liveness. A capability read has no journal/consumer side effects and exposes no token, filesystem path, source credential or private draft.
 
 ## Version and feature negotiation
@@ -10,7 +12,7 @@ The response advertises:
 - `contract_version: 1`: discovery-document format.
 - `error_schema_version: 1`: structured error format.
 - `app_version`: packaged application version, distinct from protocol version.
-- `implementation`: `swift` or `python`; all other advertised contract fields have cross-runtime parity tests.
+- `implementation`: `swift` for the supported app. Tests use a historical `python` reference implementation for contract parity.
 - `features`: integer versions for async fetch, durable stories, source observations, revision history, consumer delivery/generations/leases, research library, editorial drafts, editorial briefs, platform approval, research export, group repair, persistent source health, retained-history boundaries, saved-search alerts and optional World Monitor digest support.
 
 `platform_approval: 1` enables [independent platform decisions and draft patches](PLATFORM_APPROVAL.md) on the existing editorial route. The aggregate export `approved` retains its whole-package meaning; platform consumers inspect `platform_approvals` and the source revision.
