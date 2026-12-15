@@ -29,6 +29,7 @@ Press **⌘?** for the searchable, offline WireShadows Help window. It is also a
 2. Pick a headline in **Today** or a desk. **Story** shows the publisher, excerpt and original link. **Reports** compares grouped coverage. **Timeline** shows what changed and when.
 3. **Save** adds the existing research bookmark. **Follow** tracks revisions. A read mark, a seen update, an editorial approval and an agent acknowledgement are separate actions.
 4. Use **Search** to explore retained stories by text, publisher, desk, date, read state or bookmark. The search stays on your Mac. **Research Library** adds saved queries, alerts, review status, notes and draft tools.
+5. To make a local reading list, filter the page and open **Reading Digest**. Review the stories and publisher links, then copy or save the text. Excerpts are optional. Your notes and drafts stay private.
 
 ![Dark mode with two source accounts of the same story side by side](docs/images/comparison.png)
 
@@ -53,6 +54,7 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | Move through the focused list | ↑ · ↓ |
 | Open original · Toggle bookmark | ⌘O · ⌘B |
 | Toggle read · Toggle follow | ⇧⌘U · ⇧⌘L |
+| Reading Digest | ⇧⌘D |
 | Research Library · Edit Story and Drafts | ⌘L · ⇧⌘E |
 | Copy X draft · Review Hermes handoff when enabled | ⇧⌘C · ⇧⌘H |
 | Settings · Reopen the reader | ⌘, · ⌘N |

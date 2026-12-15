@@ -31,6 +31,7 @@ enum ReaderSection: Hashable {
 
 enum ReaderPanel: Identifiable {
     case library, savedHistory, alerts, operations, sources, backup, editor(String), repair(String), reply, handoff(ReaderHandoff)
+    case digest(ReadingDigest)
     var id: String {
         switch self {
         case .library: return "library"
@@ -39,6 +40,7 @@ enum ReaderPanel: Identifiable {
         case .operations: return "operations"
         case .sources: return "sources"
         case .backup: return "backup"
+        case .digest(let digest): return digest.id.uuidString
         case .editor(let sid): return "editor-" + sid
         case .repair(let sid): return "repair-" + sid
         case .reply: return "reply"
@@ -173,6 +175,11 @@ final class ReaderModel: ObservableObject {
     func showUpdates() {
         navigate(.following)
         filters.onlyUpdates = true
+    }
+
+    func showDigest() {
+        guard panel == nil, !loading, !items.isEmpty else { return }
+        panel = .digest(ReadingDigest(section: section, page: page, items: items))
     }
 
     func reload(debounce: Bool = false) {

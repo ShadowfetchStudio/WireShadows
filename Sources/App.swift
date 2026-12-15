@@ -128,6 +128,9 @@ private struct ReaderCommands: Commands {
                 if let item { reader?.change(item, .follow(!item.following)) }
             }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
             Divider()
+            Button("Reading Digest…") { reader?.showDigest() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(reader?.items.isEmpty != false || reader?.loading == true)
             Button("Research Library…") { reader?.panel = .library }
                 .keyboardShortcut("l", modifiers: .command).disabled(reader == nil)
             Button("Edit Story and Drafts…") { if let item { reader?.panel = .editor(item.id) } }

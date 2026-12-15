@@ -75,6 +75,21 @@ enum ReaderWorkflow {
             return out
         }
         if !visit { return out }
+        reader.showDigest()
+        guard case .digest(let snapshot) = reader.panel else { throw Failure.empty }
+        let digest = snapshot.text(scope: .page, limit: 10, excerpts: false)
+        out["digestPreview"] = digest
+        out["digestExcerpts"] = snapshot.text(scope: .unread, limit: 99, excerpts: true)
+        out["digestNoUpdates"] = snapshot.text(scope: .updates, limit: 10, excerpts: false).isEmpty
+        let url = AppPaths.profile.appendingPathComponent("reading.txt")
+        try PrivateExport.write(Data(digest.utf8), to: url)
+        do {
+            try PrivateExport.write(Data("unwanted".utf8), to: url)
+            out["digestProtected"] = false
+        } catch let error as POSIXError {
+            out["digestProtected"] = error.code == .EEXIST
+        }
+        reader.panel = nil
         let visible = settings.showMenuExtra
         var notifications = 0
         let token = settings.objectWillChange.sink { notifications += 1 }
@@ -104,8 +119,14 @@ enum ReaderWorkflow {
         for term in ["unrelated", "school", "rail", "absent", "weather"] { reader.filters.text = term }
         try await settle { !reader.loading }
         out["search"] = reader.items.map { $0.article.title }
+        reader.showDigest()
+        guard case .digest(let searchDigest) = reader.panel else { throw Failure.empty }
+        out["filteredDigest"] = searchDigest.text(scope: .page, limit: 10, excerpts: false)
+        reader.panel = nil
         reader.filters.source = "no matches"
         try await settle { !reader.loading }
+        reader.showDigest()
+        out["noEmptyDigest"] = reader.panel == nil
         out["empty"] = reader.items.isEmpty && reader.selection == nil
         reader.navigate(.today)
         try await settle { !reader.loading }

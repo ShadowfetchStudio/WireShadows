@@ -80,14 +80,8 @@ struct FeedList: Identifiable, Sendable {
 
     static func save(_ feeds: [CustomFeed], to url: URL) throws {
         guard url.isFileURL, !feeds.isEmpty else { throw Issue.output }
-        let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
-        guard fd >= 0 else { throw Issue.output }
-        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        do {
-            try file.write(contentsOf: encode(feeds))
-            try file.synchronize()
-            try file.close()
-        } catch { throw Issue.output }
+        do { try PrivateExport.write(encode(feeds), to: url) }
+        catch { throw Issue.output }
     }
 }
 

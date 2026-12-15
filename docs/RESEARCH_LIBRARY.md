@@ -10,6 +10,12 @@ Save and the research bookmark are the same flag. Saved and Following include mu
 
 Read flags record the selected revision. A newer revision becomes unread. Manual marking is the default. Optional marking on selection waits 750 ms and pauses in the Unread filter. **Mark Page Read** requires confirmation and aborts if any selected revision changed. **Settings → Privacy & Storage → Clear Read History** removes read flags only. Followed revisions accumulate one update per story. **Mark Seen** clears only that update. Neither action changes alert matches, approval or delivery cursors.
 
+## Prepare a reading digest
+
+Open **Reading Digest** in the sidebar or press ⇧⌘D. It captures the current page, including its filters and order. For example, open **Following**, choose a desk and pick **Followed Updates** in the digest to review only changed stories from that desk. The preview stays fixed if a refresh finishes. Reopen it for a new snapshot.
+
+Choose how many entries to include, up to 50. Each one lists the headline, publisher, available publication date, revision, grouped report count and a link to the lead report when valid. Source excerpts are optional and limited to 400 characters. Private notes, search terms, drafts and approvals are excluded. **Save Text** requires a new filename. **Copy** writes to the system clipboard. Neither action sends a message, marks stories read or acknowledges updates. Check publisher rights before sharing.
+
 ## Find and review
 
 Search title, summary and source observations; filter by desk, provider, source name/URL, editorial state or bookmark. The entity/location box is a keyword search across retained text and provider observations, not automatic named-entity extraction. SQLite's built-in lowercasing is ASCII-oriented: non-ASCII text can be searched literally but full Unicode case folding is not promised. Queries do not fetch full publisher articles.

@@ -49,6 +49,17 @@ def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     assert not any(first[key] for key in ("listening", "auto", "agents", "connector", "error"))
     assert first["selectionStable"] and first["restored"] and first["empty"]
     assert first["noNew"] and first["muted"]
+    assert first["digestNoUpdates"] and first["digestProtected"] and first["noEmptyDigest"]
+    digest = first["digestPreview"]
+    assert digest.startswith("WireShadows · Today · Page 1\n")
+    assert digest.count("https://example.org/news/") == 10 and " · 2 reports" in digest
+    assert "Source excerpt" not in digest and first["digestExcerpts"].count("Source excerpt · ") == 12
+    assert all("Synthetic notes" not in first[key] for key in ("digestPreview", "digestExcerpts", "filteredDigest"))
+    for i, row in enumerate(seed_reader.REPORTS):
+        assert (row[2] in digest) == (i < 10)
+        assert (row[2] in first["filteredDigest"]) == (i == 11)
+    saved = home / "reading.txt"
+    assert saved.read_text() == digest and saved.stat().st_mode & 0o777 == 0o600
     assert first["search"] == [seed_reader.REPORTS[-1][2]]
     assert first["following"] == [seed_reader.REPORTS[0][2]]
     assert first["updatedSaved"] == 4

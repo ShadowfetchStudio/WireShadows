@@ -53,6 +53,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
             ]
         case .research:
             [
+                ("Make a reading digest", "Filter a page in Today, Saved, Following or Search, then open Reading Digest. Pick the number of stories and optionally include source excerpts. Preview before saving text or copying. No agent is involved."),
                 ("Edit the current revision", "Press ⇧⌘E to open notes, the brief, revision history and draft tools. Review each source. Approval records your own editorial decision. Evidence changes can require renewed review."),
                 ("Watch a search", "In Research Library, choose filters, give them a name and select Watch for changes. Alerts shows future matches. Marking an alert seen does not approve a draft or acknowledge an agent event."),
                 ("Repair a group", "In Reports choose Repair Grouping. Review the source links and explain a merge or split before applying it. Include merged history in Research Library to see retired notes and drafts."),
@@ -82,7 +83,8 @@ enum GuideTopic: String, Identifiable, CaseIterable {
                 ("Refresh", "⌘R"), ("Search library", "⌘F"), ("Today", "⌘1"), ("Following", "⌘2"), ("Saved", "⌘3"),
                 ("Move through the focused list", "↑  ↓"), ("Open original", "⌘O"), ("Save or remove", "⌘B"),
                 ("Mark read or unread", "⇧⌘U"), ("Follow or unfollow", "⇧⌘L"), ("Research Library", "⌘L"),
-                ("Edit Story and Drafts", "⇧⌘E"), ("Copy X draft", "⇧⌘C"), ("Review Hermes handoff", "⇧⌘H"),
+                ("Reading Digest", "⇧⌘D"), ("Edit Story and Drafts", "⇧⌘E"),
+                ("Copy X draft", "⇧⌘C"), ("Review Hermes handoff", "⇧⌘H"),
                 ("Settings", "⌘,"), ("Reopen WireShadows", "⌘N"), ("Help", "⌘?")
             ]
         }

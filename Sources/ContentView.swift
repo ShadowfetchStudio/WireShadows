@@ -62,6 +62,7 @@ struct ContentView: View {
         case .operations: CoverageView()
         case .sources: SourceManagerView(engine: engine)
         case .backup: BackupView()
+        case .digest(let digest): DigestView(digest: digest)
         case .editor(let id):
             EditorialView(store: engine.stories, storyID: id) { reader.reload() }
         case .repair(let id):
@@ -102,6 +103,12 @@ struct ContentView: View {
                 }
             }
             Section("Tools") {
+                Button { reader.showDigest() } label: {
+                    Label("Reading Digest", systemImage: "doc.text")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(reader.items.isEmpty || reader.loading)
+                    .help("Prepare a local digest of the current list (⇧⌘D)")
                 sidebarButton("Research Library", "books.vertical", .library)
                 sidebarButton("Sources", "dot.radiowaves.left.and.right", .sources)
                 sidebarButton("Operations", "waveform.path.ecg", .operations)
