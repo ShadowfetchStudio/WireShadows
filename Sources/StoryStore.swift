@@ -1,6 +1,54 @@
 import Foundation
 import SQLite3
 
+// This list lives for just one SQLite transaction. Maintain the exact 500
+// most recent rows (including ineligible rows) as the batch updates stories.
+// With a cold feed, decoding every candidate payload per article is quadratic.
+private struct RecentTitles {
+    struct Entry {
+        let id: String
+        let time: Double
+        let title: FreshnessStore.TitleSignature?
+    }
+    static let special: Set<String> = ["weather", "markets", "polymarket"]
+    var rows: [Entry] = []
+    var loaded = false
+
+    mutating func match(_ article: Article, at now: Double, store: StoryStore,
+                        db: OpaquePointer) throws -> [String: Any]? {
+        guard !Self.special.contains(article.desk.rawValue), let title = FreshnessStore.TitleSignature(article.title)
+        else { return nil }
+        if !loaded {
+            rows = try store.run(db, """
+                SELECT id,printf('%!.17g',updated),json_extract(payload,'$.title'),json_extract(payload,'$.desk'),
+                       json_extract(payload,'$.grouping_locked'),json_type(payload,'$.merged_into')
+                FROM stories WHERE updated>=? ORDER BY updated DESC, rowid DESC LIMIT 500
+                """, [String(now - 48 * 3600)]).map { row in
+                    let eligible = row[4] != "1" && row[5].isEmpty && !Self.special.contains(row[3])
+                    return Entry(id: row[0], time: Double(row[1]) ?? 0,
+                                 title: eligible ? FreshnessStore.TitleSignature(row[2]) : nil)
+                }
+            loaded = true
+        }
+        guard let hit = rows.first(where: { $0.title == title }),
+              let payload = try store.run(db, "SELECT payload FROM stories WHERE id=?", [hit.id]).first?.first
+        else { return nil }
+        return try store.decode(payload)
+    }
+
+    mutating func replaced(_ story: [String: Any], id: String, at now: Double) {
+        guard loaded else { return }
+        let eligible = story["grouping_locked"] as? Bool != true && story["merged_into"] == nil
+            && !Self.special.contains(story["desk"] as? String ?? "")
+        let signature = eligible ? FreshnessStore.TitleSignature(story["title"] as? String ?? "") : nil
+        rows.removeAll { $0.id == id }
+        // INSERT OR REPLACE assigns the highest rowid for ties in this batch.
+        let position = rows.firstIndex { $0.time <= now } ?? rows.endIndex
+        rows.insert(Entry(id: id, time: now, title: signature), at: position)
+        if rows.count > 500 { rows.removeLast() }
+    }
+}
+
 /// Durable revisions. Delivery is at-least-once, with a separate acknowledgement per consumer.
 final class StoryStore: @unchecked Sendable {
     let path: URL
@@ -147,20 +195,14 @@ final class StoryStore: @unchecked Sendable {
             var baseline: [String: [String: Any]] = [:]
             var current: [String: [String: Any]] = [:]
             var touched = Set<String>()
+            var recent = RecentTitles()
             let now = Date(), stamp = ISO8601DateFormatter().string(from: Date())
             for key in unique.keys.sorted() {
                 let article = unique[key]!, input = article.wire
                 let url = CanonicalURL.fingerprint(article.url)
                 let row = try run(db, "SELECT s.payload FROM members m JOIN stories s ON s.id=m.story_id WHERE m.url=?", [url]).first
                 var old = try row.map { try decode($0[0]) }
-                let special = ["weather", "markets", "polymarket"]
-                if old == nil && !special.contains(article.desk.rawValue) {
-                    for row in try run(db, "SELECT payload FROM stories WHERE updated>=? ORDER BY updated DESC LIMIT 500", [String(now.timeIntervalSince1970 - 48*3600)]) {
-                        let candidate = try decode(row[0])
-                        if candidate["grouping_locked"] as? Bool == true || candidate["merged_into"] != nil || special.contains(candidate["desk"] as? String ?? "") { continue }
-                        if FreshnessStore.canGroupTitles(article.title, candidate["title"] as? String ?? "") { old = candidate; break }
-                    }
-                }
+                if old == nil { old = try recent.match(article, at: now.timeIntervalSince1970, store: self, db: db) }
                 let id = old?["id"] as? String ?? article.id
                 if !touched.contains(id) { baseline[id] = old; touched.insert(id) }
                 let original = baseline[id]
@@ -231,6 +273,7 @@ final class StoryStore: @unchecked Sendable {
                 story["disagreement"] = disagreement
                 story["review_note"] = disagreement ? "Reports differ; review source observations before use." : ""
                 try run(db, "INSERT OR REPLACE INTO stories VALUES (?,?,?)", [id, try encode(story), String(now.timeIntervalSince1970)])
+                recent.replaced(story, id: id, at: now.timeIntervalSince1970)
                 try run(db, "INSERT OR REPLACE INTO members VALUES (?,?)", [url, id])
                 try run(db, "INSERT OR IGNORE INTO identity_aliases VALUES (?,?)", [article.id, id])
                 current[id] = story

@@ -233,19 +233,26 @@ final class FreshnessStore: @unchecked Sendable {
         return union > 0 && (Double(inter) / Double(union)) >= threshold
     }
 
-    static func canGroupTitles(_ a: String, _ b: String) -> Bool {
-        let grammar: Set<String> = ["a", "an", "the", "not", "never", "no"]
-        func signature(_ value: String) -> ([String], [String]) {
+    struct TitleSignature: Equatable {
+        private static let grammar: Set<String> = ["a", "an", "the", "not", "never", "no"]
+        private static let numbersPattern = try! NSRegularExpression(pattern: "\\d+(?:[.,]\\d+)*")
+        private let words: [String]
+        private let numbers: [String]
+
+        init?(_ value: String) {
             let text = value.precomposedStringWithCanonicalMapping.lowercased()
-            let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { !grammar.contains($0) }
-            let regex = try! NSRegularExpression(pattern: "\\d+(?:[.,]\\d+)*")
-            let numbers = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+                .filter { !Self.grammar.contains($0) }
+            guard words.count >= 4 else { return nil }
+            numbers = Self.numbersPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
                 Range(match.range, in: text).map { String(text[$0]) }
             }
-            return (words, numbers)
         }
-        let left = signature(a), right = signature(b)
-        return left.0.count >= 4 && left.0 == right.0 && left.1 == right.1
+    }
+
+    static func canGroupTitles(_ a: String, _ b: String) -> Bool {
+        guard let left = TitleSignature(a) else { return false }
+        return left == TitleSignature(b)
     }
 
     private func bind(_ stmt: OpaquePointer?, _ idx: Int32, _ value: String) {
