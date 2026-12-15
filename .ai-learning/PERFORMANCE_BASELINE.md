@@ -21,3 +21,17 @@ Command: `WIRE_LOAD_TEST=1 pytest -s tests/test_reader_load.py`. Fixture: 10,000
 | desk | 10.7 ms | 10.9 ms |
 
 These numbers are much lower than the development-run table in [VALIDATION](../docs/VALIDATION.md#local-performance-runs) (73.9 ms p95 for latest). That table came from a different run, and its harness or settings may differ. Compare like with like before calling anything a regression.
+
+## Launch, idle CPU and memory (2026-12-15, cycle 2)
+
+Tool: `launchprobe` (scratch, not in the repo). It starts the bundle executable with `WIRESHADOWS_HOME=<temp>`, polls `CGWindowListCopyWindowInfo` until the process owns an on-screen window wider than 400 pt, waits 5 s, samples CPU time over 10 s with `ps -o time`, then reads `ps -o rss`. Seeded library: `tests/manual/seed_reader.py` (12 synthetic stories; automatic refresh off, so no network). The Mac was shared with other agents (load average 7–19), so expect noise.
+
+| Measurement | 1.5.0 (df1eb9a) | 1.6.0 |
+| --- | ---: | ---: |
+| First window, seeded library (median) | 262 ms (n=10, 214–641) | 228 ms (n=7, 194–341) |
+| First window, fresh welcome screen (median) | 285 ms (n=3) | 288 ms (n=3) |
+| Idle CPU 5–15 s after launch | 0.0–0.1 % | 0.0–0.1 % |
+| Resident memory, seeded library (median) | 124 MiB (n=10, 82–153) | 141 MiB (n=7, 101–173) |
+| Release build (`build.sh`) | 95 s wall under load, 0 warnings | 40 s wall (install script, signed), 0 warnings |
+
+Launch time and idle CPU did not regress. Memory ranges overlap heavily; the median rose about 17 MiB and is listed in KNOWN_ISSUES until attributed.

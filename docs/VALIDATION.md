@@ -1,6 +1,16 @@
-# WireShadows 1.5.0 validation
+# WireShadows validation (1.5.0, updated for 1.6.0)
 
 Local validation on December 15, 2026 used an Apple M6 Mac with 24 GiB of memory, macOS 27.2.1, Xcode 27.1, Swift 6.4 and Python 3.12. The native deployment target is macOS 14.0. Runtime behavior on macOS 14 still needs a separate machine check.
+
+## 1.6.0 additions
+
+Checked on December 15, 2026 on the same Mac (macOS 27.2, Swift 6.4, Python 3.15.1) with isolated homes and synthetic data:
+
+- `tests/test_integrity.py` covers the seen-cache rollback (failing row and failing COMMIT), the bridge `Host` allowlist, NUL-safe story IDs and the reader keyboard, paging, restoration, text-size and inspector logic.
+- `tests/manual/render.sh` rendered the fresh welcome screen, reader panes, inspector and settings in light and dark.
+- `scripts/install.sh` was run only with `INSTALL_DIR` set to a scratch folder: atomic swap over an older copy, Apple Development signature verified, refusal while that copy was running.
+
+Still needs a person at the Mac: J, K and Space in the live window, ⌘F presenting the toolbar search field, ⌃⌘I, VoiceOver order, Full Keyboard Access and Increase Contrast, and the time from Start Reading to a populated feed on a real network.
 
 ## Original and current scope
 

@@ -1,5 +1,22 @@
 # Changes
 
+## WireShadows 1.6.0 (2026-12-15)
+
+Reading, first launch and reliability.
+
+- **Faster first launch.** Start Reading on a new library now gets stories straight away and shows how many desks have been checked. New libraries start with 11 general desks. Markets, Polymarket and Weather are one click away in Settings → Desks.
+- **Keyboard reading.** Press J and K to move between stories, and Space or Shift-Space to page through a story. Space at the end of a story moves to the next one. These keys never interrupt typing.
+- **Save with ⌘S.** Saving a story moved from ⌘B to ⌘S.
+- **Text size.** View → Bigger Text (⌘+), Smaller Text (⌘−) and Actual Size (⌘0). The line length grows with the text so lines stay comfortable to read.
+- **Search in the toolbar.** Press ⌘F to search. Typing in the toolbar field opens Search and keeps what you typed.
+- **Story inspector.** Press ⌃⌘I or click the info button to see the publisher, whether its source is working, when it last succeeded, the story's dates and revisions, and your read, saved and following state.
+- **Attribution everywhere.** The publisher and Open Original stay visible on the Reports and Timeline tabs. Share is in the story action bar and the context menu.
+- **Quicker navigation.** ⌘4 opens Search and ⌘5 to ⌘9 open the first five desks. The window title shows the section and the current publisher. WireShadows remembers your section and inspector between launches.
+- **More dependable storage.** A failed save to the seen-story cache no longer leaves the cache stuck and silently drops later updates. The cache now opens when it is first needed instead of during launch.
+- **Safer local API.** The optional bridge now refuses requests whose Host is not 127.0.0.1, localhost or [::1], which blocks DNS-rebinding web pages. Story IDs with hidden characters no longer match a different story.
+- **Install script.** `scripts/install.sh` builds, signs, verifies and replaces the app in /Applications in one step, keeping your library untouched.
+
+
 ## WireShadows 1.5.0 (2026-12-15)
 
 Local Apple Silicon build, based on Agent News Bot 1.4.0. API v1, the archival formats and the existing MIT license continue.

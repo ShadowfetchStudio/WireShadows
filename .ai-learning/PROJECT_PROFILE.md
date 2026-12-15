@@ -1,6 +1,6 @@
 # Project profile
 
-- **Product:** WireShadows 1.5.0, a native Mac news reader and research workstation. It continues Agent News Bot 1.4.0. See [README](../README.md).
+- **Product:** WireShadows 1.6.0 (build 6), a native Mac news reader and research workstation. It continues Agent News Bot 1.4.0; the owner now starts with a fresh library, so nothing may depend on an Agent News Bot install. See [README](../README.md).
 - **Platform:** Apple Silicon only (`arm64-apple-macos14.0`), macOS 14 minimum. `build.sh` rejects every other architecture.
 - **Stack:** about 11.6k lines of SwiftUI/AppKit in `Sources/` plus a libcurl feed transport in `Sources/Native/FeedTransfer.c`. Local SQLite through the C API. There is no Xcode project or SwiftPM package; `build.sh` calls `swiftc` directly.
 - **Python:** 3.10+ recovery helpers in `tools/recovery/`, bundled into the app. The test-only historical reference implementation lives in `tests/reference/agent_newsbot`.
@@ -32,3 +32,11 @@ WIRE_LEGACY_TEST=1 WIRE_LOAD_TEST=1 TMPDIR=/scratch/tmp \
 - **Dependencies:** none beyond the hashed lock file and pytest.
 
 More detail: [CONTRIBUTING](../CONTRIBUTING.md), [VALIDATION](../docs/VALIDATION.md).
+
+## Install
+
+`INSTALL_DIR=/some/scratch/folder scripts/install.sh` builds into a temp `BUILD_ROOT`, signs with the Apple Development identity whose certificate OU is `MJ53Q33F9P` (else ad hoc), verifies, and swaps the app in atomically. Only the owner or lead installs into `/Applications`.
+
+## Screens
+
+`PYTHON=<venv python> bash tests/manual/render.sh <new folder>` renders the welcome screen (fresh and legacy), reader panes, inspector and settings in light and dark, plus sheets. It runs offscreen without screen-recording permission.

@@ -42,7 +42,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
                 ("Read a source", "Choose a headline, then use Story to read its attributed excerpt. Open Original visits the publisher in your browser. Settings → Reading adjusts text size, ordering and optional marking on selection."),
                 ("Save or follow", "Save adds a research bookmark. Follow tracks updates even after an item leaves Today. In Following, choose Updates to see new revisions. Mark Seen clears one update independently of your read mark."),
                 ("Compare and track changes", "Reports places two accounts side by side when there’s room. Use the selectors to compare other reports. Similar wording may come from a shared wire service. Timeline shows retained revisions."),
-                ("Search offline", "Press ⌘F to find a headline, excerpt or publisher across your library. Narrow results by source, desk, date and reading state. Clear All resets filters.")
+                ("Search offline", "Press ⌘F and type in the toolbar search field to find a headline, excerpt or publisher across your library. Narrow results by source, desk, date and reading state. Clear All resets filters.")
             ]
         case .feeds:
             [
@@ -82,8 +82,11 @@ enum GuideTopic: String, Identifiable, CaseIterable {
             ]
         case .keys:
             [
-                ("Refresh", "⌘R"), ("Search library", "⌘F"), ("Today", "⌘1"), ("Following", "⌘2"), ("Saved", "⌘3"),
-                ("Move through the focused list", "↑  ↓"), ("Open original", "⌘O"), ("Save or remove", "⌘B"),
+                ("Refresh", "⌘R"), ("Search", "⌘F"), ("Today", "⌘1"), ("Following", "⌘2"), ("Saved", "⌘3"),
+                ("Search section", "⌘4"), ("First five desks", "⌘5 … ⌘9"),
+                ("Next or previous story", "J  K"), ("Page through a story", "Space  ⇧Space"),
+                ("Move through the focused list", "↑  ↓"), ("Open original", "⌘O"), ("Save or remove", "⌘S"),
+                ("Bigger, smaller or actual size text", "⌘+  ⌘−  ⌘0"), ("Show or hide the inspector", "⌃⌘I"),
                 ("Mark read or unread", "⇧⌘U"), ("Follow or unfollow", "⇧⌘L"), ("Research Library", "⌘L"),
                 ("Reading Digest", "⇧⌘D"), ("Edit Story and Drafts", "⇧⌘E"),
                 ("Copy X draft", "⇧⌘C"), ("Review Hermes handoff", "⇧⌘H"),

@@ -1,11 +1,10 @@
 # Session handoff
 
-## 2026-12-15: Claude (one controlled improvement cycle)
+## 2026-12-15: Claude, flagship cycle 2 (1.6.0, build 6)
 
-- **Starting point:** Codex's commit 76c4067, clean tree. The baseline is in [TEST_HISTORY](TEST_HISTORY.md).
-- **Fixed, each with a regression test written first:**
-  1. A group split did not move `members` rows for imported journals with non-canonical source URLs (`GroupRepairStore.swift`, plus the Python reference). Later reports re-attached to the parent story.
-  2. `PrivateExport.write` left a truncated file when a write failed, and retrying the same name then failed.
-  3. The built-in feed redirect guard allowed special-purpose, NAT64, 6to4 and documentation ranges that the custom feed transport refuses. It now uses `ws_feed_public_address`.
-- **Not done:** see [IMPROVEMENT_BACKLOG](IMPROVEMENT_BACKLOG.md). Nothing was pushed, tagged or released. `build/` and `dist/` were not touched.
-- **Next agent:** read [AGENT_HANDOFF](../docs/AGENT_HANDOFF.md) for the agent-integration safety rules and [VALIDATION](../docs/VALIDATION.md) for the open release checks.
+- **Start:** df1eb9a (1.5.0), clean tree. Baseline and results in [TEST_HISTORY](TEST_HISTORY.md) and [PERFORMANCE_BASELINE](PERFORMANCE_BASELINE.md). UI audit checklist in [DESIGN_DECISIONS](DESIGN_DECISIONS.md).
+- **Reliability:** seen-cache `markBatch` is all-or-nothing and never leaves a transaction open; `seen.sqlite` opens lazily; bridge rejects non-loopback `Host`; SQLite text binds use the byte length; `library()`/`editorial()` are read-only transactions.
+- **UI:** toolbar search (⌘F), inspector (⌃⌘I), J/K/Space, ⌘S save, ⌘+/⌘−/⌘0, ⌘4–⌘9, window title/subtitle, scene restoration, pinned attribution on Reports/Timeline, Share, text styles, scaled reading measure, immediate first refresh with determinate progress, 11 starter desks.
+- **Install:** `scripts/install.sh` (tested only into scratch). The lead installs into /Applications.
+- **Not done / needs a person:** live keyboard and VoiceOver checks, time to first populated feed on a real network, memory attribution. See [IMPROVEMENT_BACKLOG](IMPROVEMENT_BACKLOG.md).
+- **Side effects outside the repo:** test-namespaced preference domains `ai.shadowfetch.wireshadows.test.<hash>` were created in `~/Library/Preferences` by launching the app with temp `WIRESHADOWS_HOME` folders. The real `ai.shadowfetch.wireshadows` domain and library were not touched. Nothing pushed, tagged or released; `build/` and `dist/` untouched.

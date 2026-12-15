@@ -12,7 +12,7 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ## Start reading
 
-If you used Agent News Bot, **choose Back Up Agent News Bot or Import Backup on first launch**. WireShadows uses a separate library and never imports in place. See [moving your research](docs/APPLICATION_RECOVERY.md) before starting fresh.
+New to WireShadows? Click **Start Reading** on first launch and your Today list fills in within moments. If you have a WireShadows or Agent News Bot backup, choose **Import Backup…** instead. WireShadows uses its own library and never imports in place. See [moving your research](docs/APPLICATION_RECOVERY.md).
 
 ### First launch
 
@@ -29,14 +29,16 @@ From a source checkout with a native Apple Silicon Xcode toolchain and Python 3,
 open build/WireShadows.app
 ```
 
-The local build is ad-hoc signed. It stays under `build/` unless you explicitly install it. Reading, searching and editing work without Python. The backup and maintenance helpers require Python 3.10+ with SQLite. See [installation and verification](docs/MAC_INSTALL.md) and [validation notes](docs/VALIDATION.md).
+The local build is ad-hoc signed. It stays under `build/` unless you explicitly install it.
+
+To build, sign and install in one step, run `scripts/install.sh`. It signs with your Apple Development identity when one is in the keychain (otherwise ad hoc), verifies the signature, and replaces `/Applications/WireShadows.app` in place so the Dock icon keeps working. It refuses to replace a running copy unless you pass `--force`, and it never touches your library. Set `INSTALL_DIR` to install somewhere else. Reading, searching and editing work without Python. The backup and maintenance helpers require Python 3.10+ with SQLite. See [installation and verification](docs/MAC_INSTALL.md) and [validation notes](docs/VALIDATION.md).
 
 Press **⌘/** or choose **Help → WireShadows Help** to search the offline guide. Help is also available before you create a library.
 
-1. Choose your desks and decide whether to refresh automatically. Turn it off to start offline. Use **⌘R** when you want a refresh.
+1. Choose your desks and click **Start Reading**. With **Get stories now** on, WireShadows checks your sources at once and shows its progress, so you land on a full Today list. New libraries start with 11 general desks; add Markets, Polymarket or Weather in **Settings → Desks**. Turn the switch off to start offline and press **⌘R** when you want a refresh.
 2. Pick a headline in **Today** or a desk. **Story** shows the publisher, excerpt and original link. **Reports** compares grouped coverage. **Timeline** shows what changed and when.
-3. **Save** adds the existing research bookmark. **Follow** tracks revisions. A read mark, a seen update, an editorial approval and an agent acknowledgement are separate actions.
-4. Use **Search** to explore retained stories by text, publisher, desk, date, read state or bookmark. The search stays on your Mac. **Research Library** adds saved queries, alerts, review status, notes and draft tools.
+3. **Save** (⌘S) adds the existing research bookmark. **Follow** tracks revisions. A read mark, a seen update, an editorial approval and an agent acknowledgement are separate actions.
+4. Press **⌘F** and type in the toolbar search field to explore retained stories by text, publisher, desk, date, read state or bookmark. The search stays on your Mac. **Research Library** adds saved queries, alerts, review status, notes and draft tools.
 5. To make a local reading list, filter the page and open **Reading Digest**. Review the stories and publisher links, then copy or save the text. Excerpts are optional. Your notes and drafts stay private.
 
 ![Dark mode with two source accounts of the same story side by side](docs/images/comparison.png)
@@ -61,15 +63,21 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 
 | Action | Shortcut |
 | --- | --- |
-| Refresh · Search library | ⌘R · ⌘F |
-| Today · Following · Saved | ⌘1 · ⌘2 · ⌘3 |
-| Move through the focused list | ↑ · ↓ |
-| Open original · Toggle bookmark | ⌘O · ⌘B |
+| Next story · Previous story | J · K |
+| Page down · Page up in the story | Space · ⇧Space |
+| Refresh · Search | ⌘R · ⌘F |
+| Today · Following · Saved · Search | ⌘1 · ⌘2 · ⌘3 · ⌘4 |
+| First five desks in the sidebar | ⌘5 … ⌘9 |
+| Save story · Open original | ⌘S · ⌘O |
 | Toggle read · Toggle follow | ⇧⌘U · ⇧⌘L |
+| Bigger · Smaller · Actual size text | ⌘+ · ⌘− · ⌘0 |
+| Show or hide the inspector | ⌃⌘I |
 | Reading Digest | ⇧⌘D |
 | Research Library · Edit Story and Drafts | ⌘L · ⇧⌘E |
 | Copy X draft · Review Hermes handoff when enabled | ⇧⌘C · ⇧⌘H |
 | Settings · Reopen the reader | ⌘, · ⌘N |
+
+J, K and Space work in the reader window and never interrupt typing in a search field or form.
 
 ## Work with a story
 
@@ -87,6 +95,6 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 
 ## Development
 
-WireShadows 1.5.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
+WireShadows 1.6.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

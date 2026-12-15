@@ -7,3 +7,17 @@
 - **Parity tests:** most journal tests run against both the Swift harness and the Python reference through `journal_runtime`. A behavior fix in Swift usually needs the same fix in `tests/reference/agent_newsbot`, or the `[python]` case fails.
 - **Seeding pre-v2 journals in tests:** delete the `canonical-v2` migration row. Otherwise the Python runtime, whose store was created before seeding, skips the member migration. See `test_identity_upgrade_keeps_history_and_old_story_id`.
 - **Disk-full writes:** `setrlimit(RLIMIT_FSIZE)` together with `signal(SIGXFSZ, SIG_IGN)` reproduces a failed write deterministically inside the harness process.
+- **Offscreen renders show switches and prominent buttons as inactive** because the render window is never key. Judge colours from the reader panes, not from toggles.
+- **`launchprobe` pattern:** time to first window can be measured without code changes by polling `CGWindowListCopyWindowInfo` for the child PID (no screen-recording permission needed for PID and bounds).
+- **Source-grep tests exist** (`test_macos_v130.py`, `test_macos_v140.py`). A UI refactor can fail them even when behaviour is right; update the asserted snippet to the new API, not the other way round.
+
+## Reusable across ShadowCode apps
+
+- **Single-letter shortcuts without stealing typing:** use an `NSEvent` local key monitor installed by an invisible `NSViewRepresentable`, filtered to its own window, skipping when the first responder is an `NSTextView`/`NSTextField`, when a sheet is attached, and Space when a button has focus. Keep the decision a pure function so it can be unit-tested (`ReaderKeys.action`).
+- **Paging a SwiftUI `ScrollView` with Space:** find the backing `NSScrollView` whose centre lies in the column's `.global` frame, then scroll the clip view by its height minus a small overlap, honouring `contentInsets` and `isFlipped`. Return false at the end so the caller can move to the next item.
+- **Toolbar search on macOS 14:** `.searchable(text:isPresented:placement: .toolbar)`; drive `isPresented` from a model flag so a ⌘F menu command can present it.
+- **Inspector:** `.inspector(isPresented:)` on the detail column plus `InspectorCommands()` gives ⌃⌘I for free; persist visibility with `@SceneStorage`.
+- **Long-lived SQLite connections:** open lazily under the lock (no main-actor I/O), check every `sqlite3_step` and the `COMMIT`, and roll back when `sqlite3_get_autocommit` is 0 after a failure. A deferred foreign key plus a trigger reproduces a failing COMMIT deterministically in tests.
+- **Bind text with its UTF-8 length**, never `-1`, so an embedded NUL cannot truncate an identifier.
+- **Loopback HTTP servers:** reject any `Host` that is not `127.0.0.1`, `localhost` or `[::1]` (optionally with the listening port) before routing, `/health` included.
+- **Install script:** the Apple Development team is the certificate subject's `OU`, not the ID shown by `security find-identity`. Stage the copy in the destination folder, rename the old app to `.previous`, rename the new one in, verify, then delete `.previous`; refuse when `pgrep -f <app>/Contents/MacOS/<exe>` matches unless `--force`.

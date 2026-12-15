@@ -1,17 +1,16 @@
 # Improvement backlog (ranked)
 
-1. **`FreshnessStore.markBatch` transaction handling** (`Sources/Freshness.swift` ~88-112).
-   - Fix: on a step failure, roll back; check the `COMMIT` result and roll back if it fails, as `saveFeedCache` already does.
-   - Test: after a forced failure, assert `sqlite3_get_autocommit == 1`, using a test hook or a tiny RAM disk.
-2. **Move Keychain reads and the `seen.sqlite` open off the main actor** (`HermesClient.swift`, `Engine.swift`, `Freshness.swift` init).
+Done in 1.6.0: markBatch transaction handling, lazy `seen.sqlite` open, NUL-safe binding, bridge Host allowlist, read-only `library()`/`editorial()`. See [SESSION_HANDOFF](SESSION_HANDOFF.md).
+
+1. **Hands-on UI pass** (needs a person): J/K/Space in the real window, ⌘F presenting the toolbar field, ⌃⌘I, VoiceOver order, Full Keyboard Access, Increase Contrast. Then add XCUITest-style automation if an Xcode project is ever introduced.
+2. **Measure first launch to a populated feed** on a real network with a temp `WIRESHADOWS_HOME`, and consider showing stories per desk as they arrive instead of after the whole refresh.
 3. **Close the redirect DNS-rebinding window in `HTTPTransport`.** For example, route redirects for built-in RSS through the libcurl transport, or pin the resolved address.
-4. **Reject NUL in bound text** in `StoryStore.run`, or bind with an explicit byte length.
-5. **Bridge `Host` header allowlist** (`127.0.0.1:<port>`, `localhost:<port>`), so DNS rebinding cannot reach `/health` either.
-6. **Use `readOnly: true` for read paths** `library()` and `editorial()` (`LibraryStore.swift`), so they stop taking the write lock.
-7. **Clean up `build.sh` staging folders** after a successful build. Do this only with owner sign-off, because the script deliberately avoids recursive deletes.
-8. **Release work** (owner decision): Developer ID signing, notarization, a macOS 14 runtime pass, hosted CI confirmation, and a version and tag.
+4. **Move Keychain reads off the main actor** (`SettingsStore.readCredential` callers in `HermesClient`, `Engine.agentIdentity`).
+5. **`source-health.sqlite` WAL** after checking `tools/recovery` copies `-wal`/`-shm` correctly.
+6. **Attribute the RSS difference** (Instruments allocations, seeded library, 1.5.0 vs 1.6.0).
+7. **Clean up `build.sh` staging folders** after a successful build. Only with owner sign-off, because the script deliberately avoids recursive deletes.
+8. **Release work** (owner decision): Developer ID signing, notarization, a macOS 14 runtime pass, hosted CI confirmation, and a version tag.
 
-Reported by the audit subagent but not yet verified by hand:
+Reported by an earlier audit subagent but not yet verified by hand:
 
-- `source-health.sqlite` never switches to WAL.
 - A speculative hidden DOCTYPE trick in non-ASCII-compatible encodings (`RSSClient.swift` ~275).

@@ -17,3 +17,19 @@ Not run in this session:
 - `tools/package_release.py`, which needs a clean committed tree and produces release artifacts.
 - Live provider or network checks; the suite uses fixtures and loopback servers.
 - Any runtime test on macOS 14.
+
+## 2026-12-15, cycle 2 (1.6.0)
+
+| Commit | Command | Result |
+| --- | --- | --- |
+| df1eb9a (baseline) | full suite, legacy and load enabled, isolated homes, scratch build | 528 passed, 0 failed, 0 warnings, 145 s (load average ~11). Release build: 0 warnings |
+| after UI commit | same | 531 passed, 1 failed: `test_macos_v140_workflow_and_tabbed_settings` asserted the old in-list search field; updated to assert the toolbar `.searchable` |
+| final tree (1.6.0) | same, plus `-W error::DeprecationWarning` | 532 passed, 0 failed, 0 warnings, 117 s. Release build (install script, Apple Development signed): 0 warnings. `swiftc -typecheck`: 0 warnings |
+
+New tests in `tests/test_integrity.py` (4):
+
+- `test_bridge_rejects_foreign_host_headers` and `test_bridge_story_id_with_embedded_nul_does_not_match` **failed against the 1.5.0 `AgentBridge.swift`/`StoryStore.swift`** (200 instead of 403, 200 instead of 404) and pass now.
+- `test_seen_batch_rolls_back_failed_rows_and_failed_commit` uses the new `markBatch` return value and `isInTransaction`, so it cannot compile against 1.5.0. Its failure mode (deferred foreign key violation makes COMMIT fail and leaves the transaction open; a RAISE(ABORT) row was previously skipped and the rest committed) follows SQLite's documented behaviour; it was not run against the old code.
+- `test_reader_keyboard_restoration_and_inspector_logic` covers new code only.
+
+Also run: `tests/manual/render.sh` (offscreen renders, 26 PNGs), `scripts/install.sh` with `INSTALL_DIR` in scratch (swap over an older copy, refusal while running). Not run: live network refresh, macOS 14 runtime, `tools/package_release.py`.
