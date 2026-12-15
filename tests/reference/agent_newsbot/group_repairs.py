@@ -78,8 +78,9 @@ class GroupRepairMixin:
                 child["sources"] = [s for s in source["sources"] if s["url"] in chosen]
                 source["sources"] = [s for s in source["sources"] if s["url"] not in chosen]
                 source["split_children"] = sorted(set(source.get("split_children", [])) | {child_id})
+                chosen_keys = {canonical_url(url) for url in chosen}
                 for url, in db.execute("SELECT url FROM members WHERE story_id=?", (source["id"],)).fetchall():
-                    if canonical_url(url) in chosen: db.execute("UPDATE members SET story_id=? WHERE url=?", (child_id, url))
+                    if canonical_url(url) in chosen_keys: db.execute("UPDATE members SET story_id=? WHERE url=?", (child_id, url))
                 # A new group has no reviewed draft. Original drafts remain with their original ID.
                 child["hashtags"] = []
                 after = [(source, source_state), (child, decorate(child, {})["editorial"])]

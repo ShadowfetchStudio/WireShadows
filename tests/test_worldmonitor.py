@@ -905,6 +905,39 @@ def test_identity_upgrade_keeps_history_and_old_story_id(journal_runtime):
     assert history[1]["story"]["title"] == updated["title"]
 
 
+def test_split_moves_membership_for_imported_noncanonical_source_urls(journal_runtime):
+    import sqlite3
+    from agent_newsbot.store import canonical_url
+    # A pre-v2 journal (for example an imported Agent News Bot library) keeps
+    # raw source URLs in the story until that story is ingested again.
+    raw, other = "https://Example.com/split/?utm_source=feed", "https://second.example/b"
+    legacy = article(other); legacy["id"] = "legacy-split-id"
+    sources = []
+    for url, name in ((raw, "First"), (other, "Second")):
+        sources.append(dict(url=url, title=legacy["title"], summary="Report", source=name,
+                            published=legacy["published"], providers=["direct"], metadata={}))
+    legacy.update(sources=sources, revision=1, first_seen="2026-11-27T00:00:00Z")
+    with sqlite3.connect(journal_runtime.path) as db:
+        db.executescript('''CREATE TABLE IF NOT EXISTS stories(id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS members(url TEXT PRIMARY KEY,story_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,payload TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY);''')
+        db.execute("DELETE FROM migrations WHERE name='canonical-v2'")
+        db.execute("INSERT INTO stories VALUES (?,?,?)", (legacy["id"], json.dumps(legacy), datetime.now(timezone.utc).timestamp()))
+        db.executemany("INSERT INTO members VALUES (?,?)", [(raw, legacy["id"]), (other, legacy["id"])])
+        db.execute("INSERT INTO events(story_id,payload) VALUES (?,?)", (legacy["id"], json.dumps(legacy)))
+    if isinstance(journal_runtime, StoryStore): journal_runtime = StoryStore(journal_runtime.path)
+    receipt = journal_runtime.repair_group(repair_request(journal_runtime, legacy["id"], op="legacy-split", source_urls=[raw]))
+    child = receipt["after"][1]["id"]
+    with sqlite3.connect(journal_runtime.path) as db:
+        owners = dict(db.execute("SELECT url,story_id FROM members WHERE url IN (?,?,?)", (raw, canonical_url(raw), other)))
+    assert owners == {raw: child, canonical_url(raw): child, other: legacy["id"]}
+    # A later report from the separated publisher stays with the child story.
+    update = article("https://example.com/split/", title=legacy["title"], summary="Corrected separated report")
+    assert journal_runtime.ingest([update])[0]["id"] == child
+    assert len(journal_runtime.story(legacy["id"])["sources"]) == 1
+
+
 def test_late_provider_enrichment_is_a_distinct_event_type(journal_runtime):
     direct = article(summary="A detailed direct report")
     journal_runtime.ingest([direct])

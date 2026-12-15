@@ -9,6 +9,32 @@ import Security
             try output(["sources": rows])
             return
         }
+        if args[1] == "private-export-failure" {
+            // A write that fails partway must not leave a truncated file at the chosen path.
+            let url = URL(fileURLWithPath: args[2])
+            var original = rlimit()
+            getrlimit(RLIMIT_FSIZE, &original)
+            signal(SIGXFSZ, SIG_IGN)
+            var small = original
+            small.rlim_cur = 16
+            setrlimit(RLIMIT_FSIZE, &small)
+            var failed = false
+            do { try PrivateExport.write(Data(repeating: 65, count: 1024), to: url) } catch { failed = true }
+            setrlimit(RLIMIT_FSIZE, &original)
+            let leftover = FileManager.default.fileExists(atPath: url.path)
+            var retried = false
+            if !leftover {
+                try PrivateExport.write(Data("complete".utf8), to: url)
+                retried = (try? String(contentsOf: url, encoding: .utf8)) == "complete"
+            }
+            try output(["failed": failed, "leftover": leftover, "retried": retried])
+            return
+        }
+        if args[1] == "public-hosts" {
+            let hosts = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[2]))) as! [String]
+            try output(["public": hosts.map(HTTPTransport.isPublicHost)])
+            return
+        }
         if args[1] == "refresh-workflow" {
             try output(try await RefreshWorkflow.run())
             return

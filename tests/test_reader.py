@@ -271,3 +271,10 @@ def test_reader_upgrades_legacy_alias_and_round_trips_recovery(reader, tmp_path)
         conn.execute("UPDATE reader_story_state SET follow_seen_seq=999")
     with pytest.raises(ValueError, match="reader state"):
         recovery.backup(original, tmp_path / "bad")
+
+
+def test_failed_private_export_leaves_no_partial_file(swift_harness, tmp_path):
+    # A full disk or size limit must not leave a truncated digest or OPML list
+    # behind, and the same name must remain usable once space is available.
+    result = swift(swift_harness, "private-export-failure", tmp_path / "digest.txt")
+    assert result == {"failed": True, "leftover": False, "retried": True}

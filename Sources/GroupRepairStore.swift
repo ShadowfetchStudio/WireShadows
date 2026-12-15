@@ -58,7 +58,10 @@ extension StoryStore {
                 child["hashtags"] = [String]()
                 source.story["sources"] = sources.filter { !chosen.contains($0["url"] as! String) }
                 source.story["split_children"] = Set(source.story["split_children"] as? [String] ?? []).union([childID]).sorted()
-                for row in try run(db, "SELECT url FROM members WHERE story_id=?", [sid]) where chosen.contains(CanonicalURL.fingerprint(row[0])) {
+                // Imported journals can keep raw source URLs alongside canonical member rows.
+                // Compare canonical forms so every row for a selected source moves to the child.
+                let chosenKeys = Set(chosen.map(CanonicalURL.fingerprint))
+                for row in try run(db, "SELECT url FROM members WHERE story_id=?", [sid]) where chosenKeys.contains(CanonicalURL.fingerprint(row[0])) {
                     try run(db, "UPDATE members SET story_id=? WHERE url=?", [childID, row[0]])
                 }
                 after = [source, (child, LibraryModel.decorate(child, [:])["editorial"] as! [String: Any])]

@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import WireFeedTransport
 
 enum HTTPTransport {
     struct Failure: LocalizedError {
@@ -28,6 +29,41 @@ enum HTTPTransport {
             }
             throw error
         }
+    }
+
+    /// Every resolved address must be public. This uses the custom feed
+    /// transport's address policy, so redirects cannot reach special-purpose
+    /// ranges that direct custom feeds already refuse. IPv4-mapped and
+    /// well-known NAT64 (64:ff9b::/96) addresses are judged by their embedded
+    /// IPv4 address.
+    static func isPublicHost(_ host: String) -> Bool {
+        let trimmed = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+        if trimmed == "localhost" || trimmed.hasSuffix(".local") || trimmed.hasSuffix(".internal") { return false }
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(trimmed, nil, &hints, &result) == 0, let first = result else { return false }
+        defer { freeaddrinfo(first) }
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let info = cursor {
+            guard let sa = info.pointee.ai_addr else { return false }
+            var bytes: [UInt8]
+            switch info.pointee.ai_family {
+            case AF_INET:
+                bytes = withUnsafeBytes(of: sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }) { Array($0) }
+            case AF_INET6:
+                bytes = withUnsafeBytes(of: sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }) { Array($0) }
+                let mapped = bytes.prefix(10).allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF
+                let nat64 = bytes.prefix(12).elementsEqual([0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0])
+                if mapped || nat64 { bytes = Array(bytes.suffix(4)) }
+            default:
+                return false
+            }
+            guard bytes.withUnsafeBytes({ ws_feed_public_address($0.baseAddress, $0.count) }) else { return false }
+            cursor = info.pointee.ai_next
+        }
+        return true
     }
 
     private static func transfer(_ request: URLRequest, timeout: TimeInterval,
@@ -74,7 +110,7 @@ private final class RedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked
             completionHandler(nil); return
         }
         // Block remote feeds from redirecting to loopback, private LAN, link-local, or cloud metadata IPs.
-        if !initialLoopback && !Self.isPublicHost(host) {
+        if !initialLoopback && !HTTPTransport.isPublicHost(host) {
             completionHandler(nil); return
         }
         var sanitized = request
@@ -91,45 +127,5 @@ private final class RedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked
     private static func isLoopbackHost(_ host: String?) -> Bool {
         guard let h = host?.lowercased() else { return false }
         return ["localhost", "127.0.0.1", "::1", "[::1]"].contains(h)
-    }
-
-    private static func isPublicHost(_ host: String) -> Bool {
-        let trimmed = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
-        if trimmed == "localhost" || trimmed.hasSuffix(".local") || trimmed.hasSuffix(".internal") { return false }
-        var hints = addrinfo()
-        hints.ai_family = AF_UNSPEC
-        hints.ai_socktype = SOCK_STREAM
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(trimmed, nil, &hints, &result) == 0, let first = result else { return false }
-        defer { freeaddrinfo(first) }
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
-        var sawAny = false
-        while let info = cursor {
-            sawAny = true
-            if info.pointee.ai_family == AF_INET, let sa = info.pointee.ai_addr {
-                let addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
-                let ip = UInt32(bigEndian: addr)
-                let a = (ip >> 24) & 0xFF, b = (ip >> 16) & 0xFF
-                if a == 0 || a == 10 || a == 127 || (a == 100 && (b & 0xC0) == 64) ||
-                   (a == 169 && b == 254) || (a == 172 && (b & 0xF0) == 16) ||
-                   (a == 192 && b == 168) || a >= 224 { return false }
-            } else if info.pointee.ai_family == AF_INET6, let sa = info.pointee.ai_addr {
-                let bytes = withUnsafeBytes(of: sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }) { Array($0) }
-                let isZero = bytes.allSatisfy { $0 == 0 }
-                let isLoopback = bytes.prefix(15).allSatisfy { $0 == 0 } && bytes[15] == 1
-                let isULA = (bytes[0] & 0xFE) == 0xFC
-                let isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80
-                let isMulticast = bytes[0] == 0xFF
-                let isV4Mapped = bytes.prefix(10).allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF
-                if isZero || isLoopback || isULA || isLinkLocal || isMulticast { return false }
-                if isV4Mapped {
-                    let a = UInt32(bytes[12]), b = UInt32(bytes[13])
-                    if a == 0 || a == 10 || a == 127 || (a == 169 && b == 254) ||
-                       (a == 172 && (b & 0xF0) == 16) || (a == 192 && b == 168) || a >= 224 { return false }
-                }
-            }
-            cursor = info.pointee.ai_next
-        }
-        return sawAny
     }
 }

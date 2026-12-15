@@ -32,6 +32,21 @@ def test_feed_urls(swift_harness, tmp_path):
     assert not any(urls[3:]), [pair for pair in zip(rejected, urls[3:]) if pair[1]]
 
 
+def test_redirect_destinations_use_the_feed_transport_address_policy(swift_harness, tmp_path):
+    # Built-in feeds follow redirects through URLSession. Their destination
+    # check must reject the same special-purpose ranges as custom feeds.
+    public = ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946", "::ffff:93.184.216.34", "64:ff9b::5db8:d822"]
+    private = ["127.0.0.1", "10.1.2.3", "169.254.169.254", "100.64.0.1", "192.0.0.8", "192.0.2.1",
+               "198.18.0.1", "198.51.100.7", "203.0.113.9", "224.0.0.1", "::1", "fe80::1", "fd00::1",
+               "::ffff:100.64.0.1", "::ffff:198.18.0.1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe",
+               "64:ff9b::7f00:1", "2002:a9fe:a9fe::1", "2001:db8::1", "::a9fe:a9fe", "localhost", "metadata.internal"]
+    file = tmp_path / "hosts.json"
+    file.write_text(json.dumps(public + private))
+    result = swift(swift_harness, "public-hosts", file)["public"]
+    assert result[:len(public)] == [True] * len(public), list(zip(public, result))
+    assert not any(result[len(public):]), [host for host, ok in zip(private, result[len(public):]) if ok]
+
+
 def test_custom_sources_survive_relaunch_and_stay_disabled(swift_harness, tmp_path):
     row = swift(swift_harness, "feed-settings", tmp_path)
     assert row["desks"] == 14 and row["connections"] >= 50
