@@ -46,7 +46,7 @@ def preferences(data):
         types = (int, float) if name == "lookbackHours" else (int,)
         if type(value) in types and low <= value <= high:
             result[name] = value
-    for name in ["autoRefresh", "markOnSelection"]:
+    for name in ["autoRefresh", "markOnSelection", "showMenuExtra"]:
         if type(raw.get(name)) is bool:
             result[name] = raw[name]
     if raw.get("appearance") in ("system", "light", "dark"):
@@ -55,6 +55,10 @@ def preferences(data):
         result["readerSort"] = raw["readerSort"]
     if type(raw.get("readerSize")) is int and 13 <= raw["readerSize"] <= 24:
         result["readerSize"] = raw["readerSize"]
+    disabled = raw.get("disabledSourceIDs")
+    if (isinstance(disabled, list) and len(disabled) <= 512
+            and all(isinstance(i, str) and re.fullmatch(r"[0-9a-f]{64}", i) for i in disabled)):
+        result["disabledSourceIDs"] = sorted(set(disabled))
     desks = raw.get("enabledDesks")
     if (isinstance(desks, list) and 0 < len(desks) <= len(DESKS)
             and all(isinstance(i, str) and i in DESKS for i in desks)):
@@ -64,6 +68,23 @@ def preferences(data):
         if isinstance(value, str) and re.fullmatch(pattern, value) and value.strip():
             result[name] = value.strip()
     return result
+
+
+def feed_candidates(data):
+    """Forward only feed fields for separate review. Swift revalidates every address."""
+    value = plistlib.loads(data).get("customFeeds")
+    if not isinstance(value, bytes) or len(value) > 256 * 1024:
+        return []
+    try:
+        feeds = json.loads(value)
+    except (ValueError, RecursionError):
+        return []
+    if not isinstance(feeds, list) or len(feeds) > 50:
+        return []
+    return [row for row in feeds if isinstance(row, dict)
+            and set(row) == {"desk", "label", "url"} and all(isinstance(v, str) for v in row.values())
+            and row["desk"] in DESKS and len(row["label"]) <= 60 and len(row["url"]) <= 2048
+            and row["url"].lower().startswith("https://")]
 
 
 def review(folder, *, show_settings=False):
@@ -103,6 +124,8 @@ def review(folder, *, show_settings=False):
                   digest=hashlib.sha256(raw).hexdigest(), settings=sorted(settings))
     if show_settings:
         result["values"] = settings
+        if kind == "application":
+            result["feeds"] = feed_candidates(data)
     return result
 
 
@@ -142,7 +165,8 @@ def stage(folder, target, *, digest, snapshots=""):
     target = application.destination(target, [folder])
     work = target / "verified"
     if info["kind"] == "application":
-        application.restore(folder, work, **BOUNDS)
+        # Never stage the raw defaults file, including keys we didn't import.
+        application.restore(folder, work, include_configuration=False, **BOUNDS)
         home = work / "home"
         source = folder / "research"
         if snapshots:

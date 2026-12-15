@@ -21,6 +21,8 @@ FORMAT = 'agent-newsbot-application-backup'
 MANIFEST_LIMIT = 8 * 1024 * 1024
 MAX_ENTRIES = 10000
 CONFIG_NAMES = {'macos': 'settings.plist', 'linux': 'config.env'}
+# A defaults export can contain 50 long feed URLs encoded as plist data.
+CONFIG_LIMIT = {'macos': 512 * 1024, 'linux': 65536}
 EXCLUDED = ['Mac Keychain credentials', 'bridge.token and temporary bridge credentials',
             'unselected external files and agent inboxes/outboxes', 'binaries and OS/service installation']
 
@@ -168,7 +170,7 @@ def backup(home, target, *, platform, config, exports, writers_stopped=False,
         raise recovery.RecoveryError('Invalid platform or export roots (maximum 32)')
     home = root(home)
     config = Path(config).absolute()
-    recovery.regular(config, 65536)
+    recovery.regular(config, CONFIG_LIMIT[platform])
     config_before = fingerprint(config.lstat())
     roots = {}
     for label, folder in exports.items():
@@ -193,7 +195,7 @@ def backup(home, target, *, platform, config, exports, writers_stopped=False,
         (target / name).mkdir(mode=0o700)
     files = {}
     config_name = 'configuration/' + CONFIG_NAMES[platform]
-    files[config_name] = copy_file(config, target / config_name, min(65536, remaining), deadline)
+    files[config_name] = copy_file(config, target / config_name, min(CONFIG_LIMIT[platform], remaining), deadline)
     remaining -= files[config_name]['bytes']
     for label, (items, _, _) in source_inventories.items():
         for rel in sorted(items):
@@ -247,7 +249,8 @@ def verify(archive, *, max_bytes=recovery.DEFAULT_LIMIT, timeout=60):
     for name, expected in files.items():
         if not isinstance(expected, dict) or set(expected) != {'bytes', 'sha256'} or type(expected['bytes']) is not int or expected['bytes'] < 0 or not isinstance(expected['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', expected['sha256']):
             raise recovery.RecoveryError('Invalid application file metadata')
-        size, sha = recovery.digest(archive / name, min(remaining, 65536) if name == config_name else remaining, deadline)
+        limit = min(remaining, CONFIG_LIMIT[manifest['platform']]) if name == config_name else remaining
+        size, sha = recovery.digest(archive / name, limit, deadline)
         if dict(bytes=size, sha256=sha) != expected:
             raise recovery.RecoveryError('Application archive checksum mismatch')
         remaining -= size
@@ -255,16 +258,19 @@ def verify(archive, *, max_bytes=recovery.DEFAULT_LIMIT, timeout=60):
     return manifest
 
 
-def restore(archive, target, *, max_bytes=recovery.DEFAULT_LIMIT, timeout=60):
+def restore(archive, target, *, max_bytes=recovery.DEFAULT_LIMIT, timeout=60, include_configuration=True):
     deadline = recovery.bounds(max_bytes, timeout)
     manifest = verify(archive, max_bytes=max_bytes, timeout=timeout)
     archive = root(archive)
     target = destination(target, [archive])
     try:
-        for name in sorted(manifest['directories']):
+        files = {name: spec for name, spec in manifest['files'].items()
+                 if include_configuration or not name.startswith('configuration/')}
+        directories = [name for name in manifest['directories'] if include_configuration or name != 'configuration']
+        for name in sorted(directories):
             (target / name).mkdir(mode=0o700)
         remaining = max_bytes
-        for name, expected in manifest['files'].items():
+        for name, expected in files.items():
             copy_file(archive / name, target / name, remaining, deadline, expected)
             remaining -= expected['bytes']
         # Validate again before restoring any usable research home. Nothing is activated.
@@ -274,8 +280,8 @@ def restore(archive, target, *, max_bytes=recovery.DEFAULT_LIMIT, timeout=60):
                                   timeout=max(1, deadline-time.monotonic()))
         recovery.write_json(target / 'home/RECOVERY_INCOMPLETE.json', {'operation':'application recovery'})
         check_time(deadline)
-        receipt = dict(format=FORMAT, version=1, platform=manifest['platform'], files=manifest['files'],
-                       directories=manifest['directories'], research=report, excluded=EXCLUDED,
+        receipt = dict(format=FORMAT, version=1, platform=manifest['platform'], files=files,
+                       directories=directories, research=report, excluded=EXCLUDED,
                        restored_at=datetime.now(timezone.utc).isoformat(), activated=False,
                        configuration_warning='Review configuration and old absolute paths; re-enter Keychain credentials and reconnect consumers with a new bridge token.')
         recovery.write_json(target / 'APPLICATION_RECOVERY.json', receipt)

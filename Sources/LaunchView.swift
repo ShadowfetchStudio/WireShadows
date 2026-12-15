@@ -12,6 +12,7 @@ final class LaunchSession: ObservableObject {
     @Published private(set) var error = ""
     @Published var snapshots = ""
     @Published var usePreferences = false
+    @Published var useFeeds = false
     private var archive: URL?
     private var checked = false
     private let coordinator = MigrationCoordinator()
@@ -66,6 +67,7 @@ final class LaunchSession: ObservableObject {
                 archive = url
                 snapshots = info.roots.first(where: { $0 == "snapshots" }) ?? ""
                 usePreferences = false
+                useFeeds = false
                 review = info
             } catch { self.error = error.localizedDescription }
         }
@@ -85,8 +87,10 @@ final class LaunchSession: ObservableObject {
         Task {
             defer { busy = "" }
             do {
-                try await coordinator.activate(archive, reviewed: review, snapshots: snapshots, importSettings: usePreferences)
-                SettingsStore.shared.beginProfile(importing: usePreferences ? review.values : nil, recovered: true)
+                try await coordinator.activate(archive, reviewed: review, snapshots: snapshots,
+                                               importSettings: usePreferences, importFeeds: useFeeds)
+                SettingsStore.shared.beginProfile(importing: usePreferences ? review.values : nil, recovered: true,
+                                                  importedFeeds: useFeeds ? review.reviewedFeeds : [])
                 self.review = nil
                 self.archive = nil
                 open()
@@ -206,6 +210,23 @@ struct LaunchView: View {
                     if let prefs = info.values, !prefs.description.isEmpty {
                         Toggle("Use these ordinary settings", isOn: $session.usePreferences)
                         ForEach(prefs.description, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+                    }
+                    let feeds = info.reviewedFeeds
+                    if !feeds.isEmpty {
+                        Toggle("Import \(feeds.count) custom feeds, all paused", isOn: $session.useFeeds)
+                        Text("Enable feeds individually in Sources after checking their addresses.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        DisclosureGroup("Review feed addresses") {
+                            ForEach(feeds) { feed in
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: feed.label + " · " + feed.desk.title).bold()
+                                    Text(verbatim: feed.url).textSelection(.enabled)
+                                }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    if info.skippedFeeds > 0 {
+                        Text("\(info.skippedFeeds) duplicate or invalid feeds will be skipped.").font(.callout)
                     }
                     Text("Stop the old app and pause consumers before importing. Old files and this backup stay in place. Credentials are excluded. The bridge starts off with a new token. Reconcile consumers before reconnecting.")
                     Text(session.usePreferences && info.values?.autoRefresh == true

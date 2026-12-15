@@ -26,6 +26,19 @@ import Security
                 }
                 let source = URL(fileURLWithPath: args[5], isDirectory: true)
                 let info = try await coordinator.review(source)
+                if args[6] == "preferences" {
+                    let defaults = UserDefaults(suiteName: AppPaths.bundleId + "." + UUID().uuidString)!
+                    let settings = SettingsStore(defaults: defaults)
+                    let feeds = info.reviewedFeeds
+                    settings.beginProfile(importing: info.values, recovered: true, importedFeeds: feeds)
+                    let loaded = SettingsStore(defaults: defaults)
+                    let paused = loaded.customFeeds.allSatisfy { loaded.disabledSourceIDs.contains($0.id) }
+                    let disabled = FeedRegistry.builtIns.filter { loaded.disabledSourceIDs.contains($0.id) }
+                    try output(["feeds":loaded.customFeeds.count, "paused":paused,
+                                "disabled":disabled.map(\.name), "menu":loaded.showMenuExtra,
+                                "agents":loaded.agentsEnabled || loaded.bridgeEnabled || loaded.worldMonitorEnabled])
+                    return
+                }
                 if args[6] == "race" { try coordinator.startFresh() }
                 if args[6] != "review" {
                     try await coordinator.activate(source, reviewed: info, snapshots: args[7], importSettings: false)

@@ -149,7 +149,8 @@ final class SettingsStore: ObservableObject {
         defaults.set(enabledDesks.map(\.rawValue), forKey: "enabledDesks")
     }
 
-    func beginProfile(importing preferences: MigrationSummary.Preferences? = nil, recovered: Bool = false) {
+    func beginProfile(importing preferences: MigrationSummary.Preferences? = nil, recovered: Bool = false,
+                      importedFeeds: [CustomFeed]? = nil) {
         // A restored library is offline until the owner explicitly chooses refresh.
         if recovered { autoRefresh = false }
         if let prefs = preferences {
@@ -168,6 +169,15 @@ final class SettingsStore: ObservableObject {
             if let value = prefs.readerSort.flatMap(ReaderSort.init(rawValue:)) { readerSort = value }
             if let value = prefs.readerSize { readerSize = value }
             if let value = prefs.markOnSelection { markOnSelection = value }
+            if let value = prefs.showMenuExtra { showMenuExtra = value }
+        }
+        if let importedFeeds {
+            // Even when the owner elects to resume automatic refresh, imported
+            // URLs stay paused until each source is explicitly enabled.
+            let data = try? JSONEncoder().encode(importedFeeds)
+            customFeeds = CustomFeed.load(data)
+            defaults.set(data, forKey: "customFeeds")
+            disabledSourceIDs = (preferences?.disabledBuiltIns ?? []).union(customFeeds.map(\.id))
         }
         agentsEnabled = false
         bridgeEnabled = false

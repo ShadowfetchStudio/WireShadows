@@ -17,6 +17,12 @@ struct MigrationSummary: Decodable, Sendable {
         let readerSort: String?
         let readerSize: Int?
         let markOnSelection: Bool?
+        let showMenuExtra: Bool?
+        let disabledSourceIDs: [String]?
+
+        var disabledBuiltIns: Set<String> {
+            Set(disabledSourceIDs ?? []).intersection(FeedRegistry.builtIns.map(\.id))
+        }
 
         var description: [String] {
             var lines: [String] = []
@@ -34,6 +40,8 @@ struct MigrationSummary: Decodable, Sendable {
             if let readerSort { lines.append("Sort · \(readerSort)") }
             if let readerSize { lines.append("Text · \(readerSize) pt") }
             if let markOnSelection { lines.append("Mark on selection · " + (markOnSelection ? "On" : "Off")) }
+            if let showMenuExtra { lines.append("Menu bar icon · " + (showMenuExtra ? "On" : "Off")) }
+            if !disabledBuiltIns.isEmpty { lines.append("Disabled built-in sources · \(disabledBuiltIns.count)") }
             return lines
         }
     }
@@ -45,6 +53,15 @@ struct MigrationSummary: Decodable, Sendable {
     let roots: [String]
     let digest: String
     let values: Preferences?
+    private let feeds: [CustomFeed]?
+
+    /// Never use decoded URLs directly. Apply the same duplicate, count, desk,
+    /// label and public address checks as the Sources editor.
+    var reviewedFeeds: [CustomFeed] {
+        guard let feeds else { return [] }
+        return CustomFeed.load(try? JSONEncoder().encode(feeds))
+    }
+    var skippedFeeds: Int { max(0, (feeds?.count ?? 0) - reviewedFeeds.count) }
 }
 
 struct MigrationCoordinator: Sendable {
@@ -109,7 +126,7 @@ struct MigrationCoordinator: Sendable {
         let path = try await interpreter()
         do {
             let raw = try await AgentProcess.run(path: path, arguments: ["-I", "-B", "-S", helper.path] + args,
-                                                 timeout: 900, maxOutput: 64 * 1024)
+                                                 timeout: 900, maxOutput: 512 * 1024)
             return try JSONDecoder().decode(MigrationSummary.self, from: Data(raw.utf8))
         } catch is CancellationError { throw CancellationError() }
         catch { throw args.first == "review" ? Failure.invalid : Failure.staging }
@@ -136,7 +153,7 @@ struct MigrationCoordinator: Sendable {
     /// Restores and migrates a new sibling, then makes it visible with one
     /// no-replace rename. No intermediate folder is ever opened as the active home.
     func activate(_ archive: URL, reviewed: MigrationSummary, snapshots: String,
-                  importSettings: Bool) async throws {
+                  importSettings: Bool, importFeeds: Bool = false) async throws {
         guard try !existingProfile() else { throw Failure.exists }
         guard snapshots.isEmpty || reviewed.roots.contains(snapshots) else { throw Failure.invalid }
         let folder = try parent()
@@ -173,6 +190,7 @@ struct MigrationCoordinator: Sendable {
                 "version": 1, "app_version": APIContract.appVersion, "archive_version": reviewed.version,
                 "archive_kind": reviewed.kind, "source_counts": reviewed.counts, "reader_schema": "reader-v1",
                 "consumer_generations_advanced": true, "credentials_imported": false,
+                "custom_feeds_selected_paused": importFeeds ? reviewed.reviewedFeeds.count : 0,
                 "ordinary_settings_selected": importSettings, "verified_at": ISO8601DateFormatter().string(from: Date())
             ]
             let data = try JSONSerialization.data(withJSONObject: receipt, options: [.prettyPrinted, .sortedKeys])

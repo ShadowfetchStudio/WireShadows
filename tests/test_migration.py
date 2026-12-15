@@ -1,4 +1,5 @@
 """Synthetic cutovers, with no installed app data or production defaults."""
+import hashlib
 import json
 import os
 import plistlib
@@ -69,6 +70,7 @@ def test_application_cutover_through_native_coordinator(legacy, swift_harness, t
     assert (target / "Imported Exports/research/readme.txt").read_text() == "Exported fixture"
     assert not (target / "Exports/bridge.token").exists()
     assert not (target / "configuration").exists()
+    assert not list(tmp_path.glob(".WireShadows-Import-*/verified/configuration/*"))
     assert (target / "bridge.token").stat().st_mode & 0o777 == 0o600
     assert (target / "bridge.token").read_bytes() != (old / "bridge.token").read_bytes()
     receipt = target / "WireShadows-Import.json"
@@ -99,6 +101,32 @@ def test_preferences_require_opt_in_and_exclude_secrets_and_paths(legacy):
     settings = migrate.review(archive, show_settings=True)["values"]
     assert settings == dict(autoRefresh=False, appearance="dark", enabledDesks=["science", "world"],
                             markOnSelection=True, bridgePort=18081, weatherCity="Paris", marketSymbols="AAPL,MSFT")
+
+
+def test_mac_settings_roundtrip_large_feed_list_is_paused(legacy, swift_harness, tmp_path):
+    home, _, _ = legacy
+    disabled = hashlib.sha256(b"direct:rss:breaking:https://feeds.npr.org/1001/rss.xml").hexdigest()
+    rows = [dict(desk="science", label="Synthetic", url=f"https://example.org/{i}/" + "a" * 1730)
+            for i in range(42)]
+    rows.extend([rows[0], dict(desk="science", label="Bad", url="https://127.0.0.1/news"),
+                 dict(desk="weather", label="Unsupported", url="https://example.org/weather"),
+                 dict(desk="science", label="Secret", url="https://example.org/", token="not-a-field")])
+    prefs = dict(showMenuExtra=False, agentsEnabled=True, bridgeEnabled=True, worldMonitorEnabled=True,
+                 disabledSourceIDs=[disabled, "0" * 64], customFeeds=json.dumps(rows).encode())
+    config = tmp_path / "feed-prefs.plist"
+    config.write_bytes(plistlib.dumps(prefs))
+    assert config.stat().st_size > 65536
+    archive = tmp_path / "feed-backup"
+    application_recovery.backup(home, archive, platform="macos", config=config, exports={}, writers_stopped=True)
+    assert "feeds" not in migrate.review(archive)
+    assert "not-a-field" not in json.dumps(migrate.review(archive, show_settings=True))
+    result = operation(swift_harness, tmp_path / "WireShadows", archive, "preferences", snapshots="")
+    assert result == dict(feeds=42, paused=True, disabled=["NPR"], menu=False, agents=False)
+    assert not (tmp_path / "WireShadows").exists()
+    config.write_bytes(b"x" * (512 * 1024 + 1))
+    with pytest.raises(recovery.RecoveryError):
+        application_recovery.backup(home, tmp_path / "oversize", platform="macos", config=config,
+                                    exports={}, writers_stopped=True)
 
 
 def test_research_only_backup_and_fresh_profile(legacy, swift_harness, tmp_path):
