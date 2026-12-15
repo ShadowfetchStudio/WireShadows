@@ -49,3 +49,14 @@ def test_vendored_parser_and_app_version_are_consistent():
     assert f"version: {app_version}\n" in skill
     assert "Application Support/WireShadows/bridge.token" in skill
     assert not any((ROOT / "Resources").rglob("*.sqlite"))
+
+
+def test_help_only_uses_bundled_local_references():
+    source = (ROOT / "Sources/GuideView.swift").read_text()
+    expected = set(re.findall(r'\("[^"]+", "([A-Z_]+)"\)', source))
+    assert {"PRIVACY", "APPLICATION_RECOVERY", "DATA_RIGHTS", "API_CONTRACT"} <= expected
+    assert "NewsEngine.shared" not in source and "SettingsStore.shared" not in source
+    release = (ROOT / "tools/package_release.py").read_text()
+    for name in expected:
+        folder = ROOT if name == "PRIVACY" else ROOT / "docs"
+        assert (folder / (name + ".md")).is_file() and f'"{name}.md"' in release

@@ -23,6 +23,8 @@ open build/WireShadows.app
 
 The local build is ad-hoc signed. It stays under `build/` unless you explicitly install it. Reading, searching and editing work without Python. The backup and maintenance helpers require Python 3.10+ with SQLite. See [installation and verification](docs/MAC_INSTALL.md) and [validation notes](docs/VALIDATION.md).
 
+Press **⌘?** for the searchable, offline WireShadows Help window. It is also available before you create a library.
+
 1. Choose your desks and decide whether to refresh automatically. Turn it off to start offline. Use **⌘R** when you want a refresh.
 2. Pick a headline in **Today** or a desk. **Story** shows the publisher, excerpt and original link. **Reports** compares grouped coverage. **Timeline** shows what changed and when.
 3. **Save** adds the existing research bookmark. **Follow** tracks revisions. A read mark, a seen update, an editorial approval and an agent acknowledgement are separate actions.

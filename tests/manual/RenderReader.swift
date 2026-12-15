@@ -94,6 +94,7 @@ struct RenderReader {
         try await draw(FeedListReview(list: list, remaining: 50) { _ in }, "opml", 680, 482)
         try await draw(BackupView(), "backup", 520, 420)
         try await draw(BackupView { _, _ in }, "legacy", 520, 420)
+        try await draw(GuideDetail(topic: .start), "guide", 620, 640)
         // No discovery or connection. Inspect the review sheet without sending.
         settings.agentsEnabled = true
         settings.hermesUseCLI = false

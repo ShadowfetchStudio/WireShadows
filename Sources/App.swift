@@ -43,7 +43,18 @@ struct WireShadowsApp: App {
             }
             SidebarCommands()
             ReaderCommands()
+            CommandGroup(replacing: .help) {
+                Button("WireShadows Help") {
+                    openWindow(id: "guide")
+                    NSApp.activate(ignoringOtherApps: true)
+                }.keyboardShortcut("?", modifiers: .command)
+            }
         }
+
+        Window("WireShadows Help", id: "guide") {
+            GuideView().preferredColorScheme(settings.appearance.colorScheme)
+        }
+        .defaultSize(width: 810, height: 630)
 
         Settings {
             Group {
