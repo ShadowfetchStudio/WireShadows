@@ -76,7 +76,11 @@ cp "$PROJECT_DIR/skills/wireshadows/SKILL.md" "$APP_DIR/Contents/Resources/SKILL
 for helper in recovery maintenance retention application_recovery migrate; do
     cp "$PROJECT_DIR/tools/recovery/$helper.py" "$APP_DIR/Contents/Resources/"
 done
-cp "$PROJECT_DIR/docs/RESEARCH_RECOVERY.md" "$PROJECT_DIR/docs/HISTORY_RETENTION.md" "$PROJECT_DIR/docs/SAVED_SEARCH_ALERTS.md" "$PROJECT_DIR/docs/APPLICATION_RECOVERY.md" "$PROJECT_DIR/docs/OPERATIONS.md" "$APP_DIR/Contents/Resources/"
+for guide in RESEARCH_RECOVERY HISTORY_RETENTION SAVED_SEARCH_ALERTS APPLICATION_RECOVERY OPERATIONS \
+    API_CONTRACT CONSUMER_RECOVERY DATA_RIGHTS SOURCE_HEALTH RESEARCH_LIBRARY AGENT_HANDOFF; do
+    cp "$PROJECT_DIR/docs/$guide.md" "$APP_DIR/Contents/Resources/"
+done
+cp "$PROJECT_DIR/PRIVACY.md" "$APP_DIR/Contents/Resources/"
 
 cp "$PROJECT_DIR/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"
 (cd "$RES/vendor" && shasum -a 256 -c SHA256SUMS)
@@ -108,6 +112,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundleShortVersionString</key><string>1.5.0</string>
     <key>CFBundleVersion</key><string>5</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Shadowfetch. MIT License.</string>
     <key>LSRequiresNativeExecution</key><true/>
     <key>LSApplicationCategoryType</key><string>public.app-category.news</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
