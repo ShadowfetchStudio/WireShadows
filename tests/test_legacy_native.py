@@ -59,8 +59,21 @@ def test_native_140_backup_import_reconcile(swift_harness, tmp_path):
     assert (new / "Exports/latest.json").read_bytes() == (old / "Exports/latest.json").read_bytes()
     assert (new / "seen.sqlite").exists() and (new / "source-health.sqlite").exists()
 
-    def read(profile):
-        return sqlite3.connect((profile / "stories.sqlite").as_uri() + "?mode=ro", uri=True)
+    def read(profile, database="stories.sqlite"):
+        return sqlite3.connect((profile / database).as_uri() + "?mode=ro", uri=True)
+
+    with read(old, "seen.sqlite") as prior, read(new, "seen.sqlite") as current:
+        for table in ("seen", "feed_documents", "feed_cache", "quotes"):
+            sql = f"SELECT * FROM {table} ORDER BY rowid"
+            assert prior.execute(sql).fetchall() == current.execute(sql).fetchall(), table
+        assert current.execute("SELECT count(*) FROM seen").fetchone() == (1,)
+
+    with read(old, "source-health.sqlite") as prior, read(new, "source-health.sqlite") as current:
+        def records(db):
+            return {key: json.loads(value) for key, value in db.execute("SELECT id, payload FROM source_health")}
+        checks = records(prior)
+        assert len(checks) == 2 and any(row.get("lease") for row in checks.values())
+        assert records(current) == {key: dict(row, lease="", lease_until=0) for key, row in checks.items()}
 
     with read(old) as prior, read(new) as current:
         for table in ("stories", "events", "members", "editorial", "identity_aliases", "watch_matches",
@@ -74,6 +87,8 @@ def test_native_140_backup_import_reconcile(swift_harness, tmp_path):
         previous, lease_length = prior.execute("SELECT generation,length(lease_token) FROM consumer_meta").fetchone()
         assert lease_length > 0
         assert current.execute("SELECT generation,lease_token FROM consumer_meta").fetchone() == (previous + 1, "")
+        assert current.execute("SELECT last_ack FROM consumer_meta").fetchall() == prior.execute(
+            "SELECT last_ack FROM consumer_meta").fetchall()
         editorial = json.loads(current.execute("SELECT payload FROM editorial").fetchone()[0])
         assert editorial["bookmarked"] and editorial["platforms"]["x"]["status"] == "approved"
         assert current.execute("PRAGMA integrity_check").fetchone() == ("ok",)

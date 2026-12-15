@@ -49,6 +49,8 @@ struct SeedLegacy {
         if let lease = try cache.health.begin(key: key, source: "Synthetic").0 {
             _ = try cache.health.finish(key: key, lease: lease, state: "success")
         } else { throw Failure.fixture }
+        let unfinished = "direct:rss:science:https://example.org/in-flight"
+        guard try cache.health.begin(key: unfinished, source: "In flight").0 != nil else { throw Failure.fixture }
         let clock = ISO8601DateFormatter().string(from: Date())
         let result = DeskResult(desk: .science, articles: current, skippedOld: 0, skippedDup: 0, sourceErrors: [],
                                 sourceChecks: [SourceCheck(source: "Synthetic")])

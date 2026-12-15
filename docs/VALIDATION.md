@@ -8,6 +8,14 @@ The source history starts from the existing Agent News Bot main branch at `5cbbe
 
 The compatibility suite exercises native ingestion, grouping, corrections, source provenance, editorial and per-platform approvals, agent capabilities, leases, bridge lifecycle, storage limits, alert matches, archives, retention and historical clients. New fixtures cover the reader, custom feeds, settings, private migration, previewed handoffs and failed-save retry. See [test commands](../CONTRIBUTING.md).
 
+## Packaged application checks
+
+The complete run with `WIRE_LOAD_TEST=1`, `WIRE_LEGACY_TEST=1` and the bundled helpers passed 524 tests. A second checkout and a source archive without Git metadata both built and passed strict signature verification. The compiled code before its signing data and the 25 static resources matched. Separate builds carry their own build time and signature. The ZIP preserved the signed executable byte for byte. Independent checkouts produced identical source archives.
+
+The ZIP was extracted and launched with a temporary home. The welcome screen allowed setting 13 desks and starting offline. The new journal passed SQLite integrity checks with zero stories, events or consumers. ⌘/ opened the guide and focused search from the welcome screen and reader. Tested digest preview, optional excerpts, closing and reopening Saved and the quiet-hour controls.
+
+The packaged app detected a second, synthetic Agent News Bot 1.4.0 library. The **Back Up Agent News Bot → Review for Import → Import and Open** flow succeeded with the installed Homebrew Python 3.15 interpreter. The imported editor displayed the private fixture note and approved X draft. Saved showed both reports and Timeline showed revisions 1 and 2. All seven original fixture file checksums matched afterward. The automated test also covers an interrupted source probe, comparing health records after clearing leases, seen data and the last consumer acknowledgement.
+
 ## Native verification
 
 - Built with a single `arm64-apple-macos14.0` target, verified Mach-O architecture and deployment version and checked ad-hoc signing. Intel and universal selections are rejected.
