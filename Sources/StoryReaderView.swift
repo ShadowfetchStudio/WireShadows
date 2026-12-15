@@ -154,20 +154,28 @@ struct StoryReaderView: View {
     private var attribution: some View {
         HStack(spacing: 8) {
             Image(systemName: "newspaper").foregroundStyle(Theme.textMed).accessibilityHidden(true)
-            Text(verbatim: item.article.source).font(.callout.weight(.medium)).lineLimit(1)
-            if !item.article.host.isEmpty {
-                Text(verbatim: item.article.host).font(.callout).foregroundStyle(Theme.textMed).lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { publisherDetails }.fixedSize()
+                VStack(alignment: .leading, spacing: 2) { publisherDetails }
             }
             Spacer(minLength: 8)
             Button { reader.engine.openStory(item.article) } label: {
                 Label("Open Original", systemImage: "arrow.up.right")
             }
-            .controlSize(.regular).disabled(item.link == nil)
+            .controlSize(.regular).fixedSize().disabled(item.link == nil)
             .help("Open the publisher’s page in your browser")
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Source: \(item.article.source)")
+    }
+
+    @ViewBuilder private var publisherDetails: some View {
+        Text(verbatim: item.article.source).font(.callout.weight(.medium)).lineLimit(2).help(item.article.source)
+        if !item.article.host.isEmpty {
+            Text(verbatim: item.article.host).font(.callout).foregroundStyle(Theme.textMed)
+                .lineLimit(1).truncationMode(.middle).help(item.article.host)
+        }
     }
 
     private var actionBar: some View {
@@ -283,12 +291,22 @@ struct StoryReaderView: View {
             if let date = item.readAt, let revision = item.readRevision { dateRow("Read revision \(revision)", date) }
             if let date = item.followedAt { dateRow("Followed", date) }
         }
-        .padding(16).anbCard()
+        .frame(maxWidth: .infinity, alignment: .leading).padding(16).anbCard()
         StoryHistoryView(store: reader.engine.stories, storyID: item.id, revision: item.revision)
     }
 
     private func dateRow(_ text: String, _ date: Date) -> some View {
-        LabeledContent(text) { Text(date.formatted(date: .abbreviated, time: .standard)).monospacedDigit() }
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(text).fixedSize()
+                Spacer(minLength: 12)
+                Text(date.formatted(date: .abbreviated, time: .standard)).monospacedDigit().fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(text).fontWeight(.medium)
+                Text(date.formatted(date: .abbreviated, time: .standard)).foregroundStyle(Theme.textMed)
+            }
+        }
     }
 }
 

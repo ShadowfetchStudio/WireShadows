@@ -1,5 +1,10 @@
 # Session handoff
 
+## 2026-12-15 · WireShadows 1.6.1 (build 7)
+
+The [reader design review](../docs/READER_DESIGN.md) records four perspectives, screenshots, performance samples and outstanding accessibility checks. Run the isolated manual renderer for preference restoration, 2,200 adjacent selections and 33 native captures. The toolbar now groups type and density under Reading Options. Watchlist creation is under Save Filters and Watch for Changes. No schema change or new dependency.
+
+
 ## 2026-12-15: Claude, flagship cycle 2 (1.6.0, build 6)
 
 - **Start:** df1eb9a (1.5.0), clean tree. Baseline and results in [TEST_HISTORY](TEST_HISTORY.md) and [PERFORMANCE_BASELINE](PERFORMANCE_BASELINE.md). UI audit checklist in [DESIGN_DECISIONS](DESIGN_DECISIONS.md).

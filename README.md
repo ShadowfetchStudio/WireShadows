@@ -45,6 +45,12 @@ Press **⌘/** or choose **Help → WireShadows Help** to search the offline gui
 
 Both images show native reader panes with the sidebar hidden and synthetic reports. A second link may repeat the same wire report. Open the originals to evaluate the evidence.
 
+## Make reading comfortable
+
+Click **Reading Options** in the toolbar to switch between Serif and System, adjust the text from 13 to 24 pt, or hide list excerpts with **Compact List**. These choices stay on this Mac. The size reset returns to 17 pt. The toolbar keeps Share and the story menu available across all three tabs.
+
+In **Research Library**, expand **Save Filters and Watch for Changes** to name a search or set up alerts. See the [design review and test notes](docs/READER_DESIGN.md).
+
 ## Choose your coverage
 
 The 14 desks are Breaking, Politics, World, Business, Markets, Tech, AI, Science, Health, Entertainment, Sports, Hacker News, Polymarket and Weather.
@@ -95,6 +101,6 @@ J, K and Space work in the reader window and never interrupt typing in a search 
 
 ## Development
 
-WireShadows 1.6.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
+WireShadows 1.6.1 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

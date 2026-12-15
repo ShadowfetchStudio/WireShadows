@@ -1,5 +1,12 @@
 # Changes
 
+## WireShadows 1.6.1 (2026-12-15)
+
+- Choose a typeface, text size and compact list from Reading Options in the toolbar. Existing libraries keep their text size and start with serif text and excerpts.
+- Light and dark reading surfaces use stronger metadata contrast. Open Original stays labeled in a narrow column. Share is in the toolbar and context menu.
+- Compare reports in separate columns that stack in narrow windows. The inspector puts the publisher and website together.
+- Find the review queue and alerts inbox at the top of Research Library. Expand Save Filters and Watch for Changes for watchlist tools. Notes and drafts have more writing space around the text.
+
 ## WireShadows 1.6.0 (2026-12-15)
 
 Reading, first launch and reliability.

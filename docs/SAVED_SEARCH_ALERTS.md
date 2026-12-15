@@ -4,7 +4,7 @@ An enabled saved-search alert records future matching revisions in a persistent 
 
 ## Native workflow
 
-1. Open **Research library**, choose search/entity/desk/source/provider/state/bookmark/mute filters and enter a watchlist name. **Save filters** saves the ordinary reusable search; **Watch for changes** additionally creates or updates an alert with that name.
+1. Open **Research library**, choose search/entity/desk/source/provider/state/bookmark/mute filters. Expand **Save Filters and Watch for Changes** and enter a watchlist name. **Save Filters** saves the reusable search. **Watch for Changes** also creates or updates an alert with that name.
 2. Alerts apply to active stories. Turn off **Include merged history** before enabling a watch. Sort and pagination are presentation settings and are not subscription filters.
 3. Use **Alerts** in the sidebar or **Alerts inbox**. The inbox shows the matched revision, the story's current revision and the subscription version. If the story changed again after a match, review its current report and retained history. A matched title displayed in the inbox is the current retained title, not a claim that an older headline still applies.
 4. **Open current story** opens its editorial details (or its merge destination). **Mark seen** acknowledges only that inbox item. It does not approve anything, change notes/drafts or advance an agent delivery cursor. A newer match arriving before the click is committed causes a conflict and requires reloading.
