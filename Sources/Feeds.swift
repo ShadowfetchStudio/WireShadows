@@ -3,6 +3,11 @@ import Foundation
 struct FeedSource: Sendable {
     var url: String
     var label: String
+    var userAdded = false
+
+    func key(for desk: Desk) -> String {
+        (userAdded ? "custom:rss:" : "direct:rss:") + desk.rawValue + ":" + url
+    }
 }
 
 struct RegisteredSource: Identifiable, Hashable, Sendable {
@@ -10,8 +15,9 @@ struct RegisteredSource: Identifiable, Hashable, Sendable {
     let name: String
     let address: String
     let rss: Bool
+    var userAdded = false
 
-    var key: String { rss ? "direct:rss:" + desk.rawValue + ":" + address : "direct:" + desk.rawValue }
+    var key: String { feed?.key(for: desk) ?? "direct:" + desk.rawValue }
     var id: String { SourceHealth.identity(key) }
     var host: String { URL(string: address)?.host ?? "" }
     var supportsSourceMute: Bool { rss || desk == .weather || desk == .polymarket }
@@ -22,7 +28,7 @@ struct RegisteredSource: Identifiable, Hashable, Sendable {
         default: return id
         }
     }
-    var feed: FeedSource? { rss ? FeedSource(url: address, label: name) : nil }
+    var feed: FeedSource? { rss ? FeedSource(url: address, label: name, userAdded: userAdded) : nil }
 }
 
 enum FeedRegistry {

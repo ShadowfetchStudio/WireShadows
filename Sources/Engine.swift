@@ -271,7 +271,7 @@ final class NewsEngine: ObservableObject {
         let city = settings.weatherCity
         let symbols = settings.marketSymbols
         let enabled = settings.enabledDesks
-        let sources = FeedRegistry.active(FeedRegistry.builtIns, desks: enabled, disabled: settings.disabledSourceIDs)
+        let sources = FeedRegistry.active(settings.sources, desks: enabled, disabled: settings.disabledSourceIDs)
         let wmEnabled = settings.worldMonitorEnabled
         guard !sources.isEmpty || wmEnabled else {
             status = "No sources enabled. Choose a desk and enable sources to refresh."

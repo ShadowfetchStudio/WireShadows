@@ -275,7 +275,7 @@ private struct ReportDetail: View {
             ForEach(report.observations) { value in
                 Divider()
                 VStack(alignment: .leading, spacing: 7) {
-                    Text((value.id == "worldmonitor" ? "World Monitor" : value.id.capitalized)
+                    Text((value.id.hasPrefix("feed.") ? "Custom feed" : value.id == "worldmonitor" ? "World Monitor" : value.id.capitalized)
                          + (value.id == report.provider ? " · Selected" : "")).font(.callout.bold())
                     if value.source != report.source, !value.source.isEmpty { Text(verbatim: value.source) }
                     if let date = value.seen { Text("Observed \(date.formatted())").font(.caption).foregroundStyle(.secondary) }

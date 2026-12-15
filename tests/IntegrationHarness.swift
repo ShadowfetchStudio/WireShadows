@@ -4,6 +4,10 @@ import Security
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if ["feed-fixture", "feed-settings", "feed-urls"].contains(args[1]) {
+            try output(try await FeedWorkflow.run(args))
+            return
+        }
         if args[1] == "reader-workflow" {
             try output(try await ReaderWorkflow.run(visit: args[2] == "visit"))
             return

@@ -192,6 +192,9 @@ final class StoryStore: @unchecked Sendable {
                 observation["changed_version"] = editorialChange ? version : before?["changed_version"] ?? 0
                 observations[provider] = observation
                 let winner = observations.keys.sorted { a, b in
+                    // A user-added feed can repeat an existing canonical link.
+                    // Preserve its evidence without replacing curated attribution.
+                    if a.hasPrefix("feed.") != b.hasPrefix("feed.") { return b.hasPrefix("feed.") }
                     let av = observations[a]?["changed_version"] as? Int ?? 0, bv = observations[b]?["changed_version"] as? Int ?? 0
                     if av != bv { return av > bv }
                     if (a == "direct") != (b == "direct") { return a == "direct" }
@@ -199,6 +202,7 @@ final class StoryStore: @unchecked Sendable {
                 }.first!
                 let chosen = observations[winner]!
                 let summary = observations.keys.sorted().compactMap { name -> String? in
+                    if name != winner && name.hasPrefix("feed.") { return nil }
                     let o = observations[name]!
                     return o["title"] as? String == chosen["title"] as? String ? o["summary"] as? String : nil
                 }.max { $0.count < $1.count } ?? ""

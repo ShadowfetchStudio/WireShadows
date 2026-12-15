@@ -177,9 +177,16 @@ def compile_native(temp):
     # and compile all app code except the real scene entry point.
     dest = temp / "swift-native" / "integration-harness"
     dest.parent.mkdir()
+    native = ROOT / "Sources/Native"
+    transport = dest.parent / "FeedTransfer.o"
+    subprocess.run(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-target", "arm64-apple-macos14.0", "-c", native / "FeedTransfer.c",
+                    "-o", transport], check=True)
     files = sorted(p for p in (ROOT / "Sources").glob("*.swift") if p.name != "App.swift")
     subprocess.run(["swiftc", "-whole-module-optimization", "-target", "arm64-apple-macos14.0",
-                    "-parse-as-library", *files, ROOT / "tests/IntegrationHarness.swift", ROOT / "tests/ReaderWorkflow.swift",
+                    "-I", native, transport, "-lcurl",
+                    "-parse-as-library", *files, ROOT / "tests/IntegrationHarness.swift",
+                    *sorted((ROOT / "tests").glob("*Workflow.swift")),
                     "-o", dest], check=True)
     shutil.copyfile(ROOT / "Resources/vendor/twitter-text.js", dest.parent / "twitter-text.js")
     return dest

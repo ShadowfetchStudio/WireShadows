@@ -81,9 +81,12 @@ cp "$PROJECT_DIR/docs/RESEARCH_RECOVERY.md" "$PROJECT_DIR/docs/HISTORY_RETENTION
 cp "$PROJECT_DIR/LICENSE" "$APP_DIR/Contents/Resources/LICENSE.txt"
 (cd "$RES/vendor" && shasum -a 256 -c SHA256SUMS)
 echo "==> Compiling ($ARCH)"
+clang -std=c11 -Wall -Wextra -Werror -target arm64-apple-macos14.0 -O2 \
+  -c "$SRC/Native/FeedTransfer.c" -o "$BUILD/FeedTransfer.o"
 swiftc \
   -O -whole-module-optimization \
   -target arm64-apple-macos14.0 \
+  -I "$SRC/Native" "$BUILD/FeedTransfer.o" -lcurl \
   -parse-as-library \
   -framework SwiftUI -framework AppKit -framework Foundation -framework Combine \
   -framework CryptoKit -framework Security -framework Network -framework JavaScriptCore \

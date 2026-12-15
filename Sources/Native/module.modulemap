@@ -1,0 +1,5 @@
+module WireFeedTransport {
+  header "FeedTransfer.h"
+  link "curl"
+  export *
+}

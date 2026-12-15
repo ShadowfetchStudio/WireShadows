@@ -11,8 +11,13 @@ struct SourceManagerView: View {
     @State private var message = ""
     @State private var saving = false
     @State private var refresh = 0
+    @State private var editor: FeedEditorRequest?
+    @State private var removal: CustomFeed?
+    @State private var checkTask: Task<Void, Never>?
+    @State private var sample: SourceSample?
+    @State private var checkingID: String?
 
-    private var sources: [RegisteredSource] { FeedRegistry.builtIns }
+    private var sources: [RegisteredSource] { settings.sources }
     private var matches: [RegisteredSource] {
         sources.filter { item in
             term.isEmpty || [item.name, item.host, item.desk.title].contains { $0.localizedCaseInsensitiveContains(term) }
@@ -25,6 +30,9 @@ struct SourceManagerView: View {
                 Text("Sources").font(.title2.bold())
                 Text("\(sources.count) connections").foregroundStyle(.secondary)
                 Spacer()
+                Button { editor = FeedEditorRequest() } label: {
+                    Label("Add Feed…", systemImage: "plus")
+                }.disabled(settings.customFeeds.count >= CustomFeed.maximum || checkTask != nil)
                 Button("Reload Status") { refresh += 1 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(18)
@@ -39,7 +47,10 @@ struct SourceManagerView: View {
                                 Section(desk.title) {
                                     ForEach(rows) { source in
                                         HStack {
-                                            Text(verbatim: source.name).lineLimit(1)
+                                            Text(verbatim: source.name).lineLimit(2)
+                                            if source.userAdded {
+                                                Image(systemName: "person.crop.circle").help("Custom feed").accessibilityLabel("Custom feed")
+                                            }
                                             Spacer()
                                             if !settings.enabledDesks.contains(desk) || settings.disabledSourceIDs.contains(source.id) {
                                                 Text("Off").font(.caption).foregroundStyle(.secondary)
@@ -51,7 +62,7 @@ struct SourceManagerView: View {
                             }
                         }
                     }.listStyle(.inset)
-                }.frame(minWidth: 215, idealWidth: 245, maxWidth: 315)
+                }.frame(minWidth: 215, idealWidth: 260, maxWidth: 320)
                 Group {
                     if let source = matches.first(where: { $0.id == selection }) {
                         detail(source)
@@ -64,6 +75,27 @@ struct SourceManagerView: View {
         }
         .frame(width: 800, height: 580)
         .task(id: refresh) { await load() }
+        .sheet(item: $editor, onDismiss: { refresh += 1 }) { request in
+            FeedEditorView(store: engine.store, original: request.existing) { id in
+                term = ""
+                selection = id
+                sample = nil
+            }
+        }
+        .confirmationDialog("Remove this custom feed?", isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { item in
+                Button("Remove Feed", role: .destructive) {
+                    do {
+                        try settings.removeCustomFeed(item.id)
+                        selection = matches.first?.id
+                        sample = nil
+                    } catch { message = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text("Future refreshes will skip \(item.label). Existing reports, health records, cached data and bookmarks stay on this Mac.")
+            }
+        .onDisappear { checkTask?.cancel() }
         .onChange(of: term) {
             if !matches.contains(where: { $0.id == selection }) { selection = matches.first?.id }
         }
@@ -78,6 +110,12 @@ struct SourceManagerView: View {
                 Text("\(item.desk.title) · \(item.rss ? "RSS / Atom" : "Direct provider")")
                     .foregroundStyle(.secondary)
                 Text(verbatim: item.address).textSelection(.enabled).font(.callout)
+                if let feed = settings.customFeeds.first(where: { $0.id == item.id }) {
+                    HStack {
+                        Button("Edit Feed…") { editor = FeedEditorRequest(existing: feed) }
+                        Button("Remove Feed…", role: .destructive) { removal = feed }
+                    }.disabled(checkTask != nil)
+                }
             }
             Section("Preferences") {
                 Toggle("Fetch from this source", isOn: Binding(get: {
@@ -101,6 +139,13 @@ struct SourceManagerView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Health") {
+                HStack {
+                    Button("Test Source") { check(item) }.disabled(checkTask != nil || engine.isFetching)
+                    if checkingID == item.id { ProgressView().controlSize(.small) }
+                }
+                Text("Testing contacts the source and updates its health. It adds no stories, deliveries or alerts.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let sample, sample.id == item.id { SampleHeadlines(sample: sample) }
                 LabeledContent("Last result", value: (row["last_state"] as? String)?.capitalized ?? "Not checked")
                 LabeledContent("Last attempt", value: date(row["last_attempt"]))
                 LabeledContent("Last success", value: date(row["last_success"]))
@@ -116,6 +161,20 @@ struct SourceManagerView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
+    }
+
+    private func check(_ source: RegisteredSource) {
+        guard checkTask == nil else { return }
+        sample = nil
+        checkingID = source.id
+        checkTask = Task {
+            let result = await SourceSample.check(source, store: engine.store, city: settings.weatherCity,
+                                                  symbols: settings.marketSymbols, lookback: settings.lookbackHours)
+            defer { checkingID = nil; checkTask = nil }
+            guard !Task.isCancelled else { return }
+            sample = result
+            refresh += 1
+        }
     }
 
     private func date(_ value: Any?) -> String {

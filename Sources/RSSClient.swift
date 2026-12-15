@@ -1,20 +1,50 @@
 import Foundation
 
 enum RSSClient {
-    static func fetch(desk: Desk, lookbackHours: Double, maxItems: Int, store: FreshnessStore, feeds: [FeedSource]? = nil) async -> DeskResult {
-        var combined = DeskResult(desk:desk,articles:[],skippedOld:0,skippedDup:0,sourceErrors:[])
-        var seen = Set<String>()
-        for feed in feeds ?? FeedRegistry.feeds(for:desk) {
-            let results = await store.health.run(key:"direct:rss:" + desk.rawValue + ":" + feed.url,source:feed.label + " · " + desk.title,desk:desk) {
-                [await collect(desk:desk,lookbackHours:lookbackHours,maxItems:maxItems,store:store,feeds:[feed])]
-            }
-            for result in results {
-                combined.skippedOld += result.skippedOld; combined.skippedDup += result.skippedDup
-                combined.sourceErrors += result.sourceErrors; combined.sourceChecks += result.sourceChecks
-                combined.cacheUpdates += result.cacheUpdates
-                for article in result.articles {
-                    if seen.insert(article.url).inserted { combined.articles.append(article) } else { combined.skippedDup += 1 }
+    typealias Request = @Sendable (FeedSource, String?, String?) async throws -> ConditionalResponse
+
+    private static func response(for feed: FeedSource, etag: String?, modified: String?) async throws -> ConditionalResponse {
+        if feed.userAdded {
+            return try await PublicFeedTransport.fetch(feed.url, etag: etag, modified: modified)
+        }
+        guard let url = URL(string: feed.url) else { throw URLError(.badURL) }
+        return try await Net.dataConditional(
+            from: url, etag: etag, lastModified: modified,
+            accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
+    }
+
+    static func fetch(desk: Desk, lookbackHours: Double, maxItems: Int, store: FreshnessStore,
+                      feeds: [FeedSource]? = nil, preview: Bool = false, request: Request? = nil) async -> DeskResult {
+        let sources = feeds ?? FeedRegistry.feeds(for: desk)
+        var combined = DeskResult(desk: desk, articles: [], skippedOld: 0, skippedDup: 0, sourceErrors: [])
+        var batches = [[DeskResult]](repeating: [], count: sources.count)
+        // The engine executes desks concurrently. Bound additional work inside
+        // each desk and restore registry order before deciding which ties win.
+        await withTaskGroup(of: (Int, [DeskResult]).self) { group in
+            for (index, feed) in sources.enumerated() {
+                if Task.isCancelled { group.cancelAll(); break }
+                if index >= 2, let (slot, result) = await group.next() { batches[slot] = result }
+                group.addTask {
+                    let result = await store.health.run(key: feed.key(for: desk), source: feed.label + " · " + desk.title, desk: desk) {
+                        [await collect(feed: feed, desk: desk, lookbackHours: lookbackHours, maxItems: maxItems,
+                                       store: store, preview: preview, request: request)]
+                    }
+                    return (index, result)
                 }
+            }
+            for await (slot, result) in group { batches[slot] = result }
+        }
+        var seen = Set<String>()
+        for result in batches.joined() {
+            combined.skippedOld += result.skippedOld
+            combined.skippedDup += result.skippedDup
+            combined.sourceErrors += result.sourceErrors
+            combined.sourceChecks += result.sourceChecks
+            combined.cacheUpdates += result.cacheUpdates
+            for article in result.articles {
+                let key = (article.extra["provider"] ?? "direct") + "\n" + article.url
+                if seen.insert(key).inserted { combined.articles.append(article) }
+                else { combined.skippedDup += 1 }
             }
         }
         combined.articles.sort { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
@@ -22,99 +52,133 @@ enum RSSClient {
         return combined
     }
 
-    private static func collect(desk: Desk, lookbackHours: Double, maxItems: Int, store: FreshnessStore, feeds: [FeedSource]? = nil) async -> DeskResult {
-        var collected: [Article] = []
-        var errors: [String] = []
-        var checks: [SourceCheck] = []
-        var skippedOld = 0
-        var skippedDup = 0
-        var seenURLs = Set<String>()
-        var cacheUpdates: [FeedCacheUpdate] = []
-
-        for feed in feeds ?? FeedRegistry.feeds(for: desk) {
-            do {
-                guard let url = URL(string: feed.url) else { throw URLError(.badURL) }
-                let cached = store.feedCache(feed.url)
-                let document = store.feedDocument(feed.url)
-                let res = try await Net.dataConditional(
-                    from: url,
-                    etag: document == nil ? nil : cached.etag,
-                    lastModified: document == nil ? nil : cached.lastModified,
-                    accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"
-                )
-                let body: Data, observedAt: Date
-                if res.notModified {
-                    guard let document else { throw URLError(.cannotParseResponse) }
-                    body = document.data; observedAt = document.observedAt
-                } else {
-                    body = res.data
-                    observedAt = document?.data == body ? document!.observedAt : Date()
-                }
-                guard body.count <= 4 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
-                let items = try RSSParser.parseChecked(data: body)
-                checks.append(SourceCheck(source: feed.label))
-                if !res.notModified {
-                    cacheUpdates.append(FeedCacheUpdate(url: feed.url, etag: res.etag, lastModified: res.lastModified, body: body, observedAt: observedAt))
-                }
-                for item in items {
-                    guard ArticleURL.validated(item.link) != nil else {
-                        errors.append("\(feed.label): skipped a non-web or invalid article link")
-                        checks.append(SourceCheck(source: feed.label, state: "partial", detail: "Invalid article URL skipped"))
-                        continue
-                    }
-                    let link = CanonicalURL.fingerprint(item.link)
-                    guard !link.isEmpty, !link.contains("news.google.com") else { continue }
-                    if seenURLs.contains(link) {
-                        skippedDup += 1
-                        continue
-                    }
-                    seenURLs.insert(link)
-                    let published = DateStamp.parse(item.date)
-                    if !store.isWithinLookback(published ?? observedAt, hours: lookbackHours) {
-                        skippedOld += 1
-                        continue
-                    }
-                    let id = FreshnessStore.articleID(url: link, fallback: item.title)
-                    let title = HTMLText.strip(item.title)
-                    guard !title.isEmpty else { continue }
-                    let summary = HTMLText.strip(item.summary)
-                    let tags = Hashtagger.tags(desk: desk, title: title)
-                    let (tweet, chars) = Hashtagger.tweet(title: title, url: link, tags: tags)
-                    collected.append(Article(
-                        id: id,
-                        desk: desk,
-                        title: title,
-                        url: link,
-                        source: feed.label,
-                        published: published,
-                        summary: summary,
-                        tweet: tweet,
-                        tweetChars: chars,
-                        hashtags: tags,
-                        extra: ["observed_at": ISO8601DateFormatter().string(from: observedAt)]
-                    ))
-                }
-            } catch {
-                errors.append("\(feed.label): feed unreachable")
-                checks.append(SourceCheck(source: feed.label, state: "unavailable", detail: "Feed request or parsing failed"))
+    private static func collect(feed: FeedSource, desk: Desk, lookbackHours: Double, maxItems: Int,
+                                store: FreshnessStore, preview: Bool, request: Request?) async -> DeskResult {
+        var result = DeskResult(desk: desk, articles: [], skippedOld: 0, skippedDup: 0, sourceErrors: [])
+        do {
+            try Task.checkCancellation()
+            let key = feed.userAdded ? "feed:" + SourceHealth.identity(feed.url) : feed.url
+            let cached = store.feedCache(key)
+            let document = preview ? nil : store.feedDocument(key)
+            let etag = document == nil ? nil : cached.etag
+            let modified = document == nil ? nil : cached.lastModified
+            let res: ConditionalResponse
+            if let request {
+                res = try await request(feed, etag, modified)
+            } else {
+                res = try await response(for: feed, etag: etag, modified: modified)
             }
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try Task.checkCancellation()
+            let items: [RSSItem], observedAt: Date
+            if res.notModified {
+                guard let document else { throw URLError(.cannotParseResponse) }
+                items = try RSSItem.restore(document.data)
+                observedAt = document.observedAt
+            } else {
+                items = try RSSParser.parseChecked(data: res.data, strict: feed.userAdded)
+                let snapshot = try RSSItem.snapshot(items)
+                if let document, document.data == snapshot || document.data == res.data {
+                    observedAt = document.observedAt
+                } else { observedAt = Date() }
+                if !preview && snapshot.count <= RSSParser.byteLimit {
+                    result.cacheUpdates = [FeedCacheUpdate(url: key, etag: res.etag, lastModified: res.lastModified,
+                                                           body: snapshot, observedAt: observedAt)]
+                }
+            }
+            var urls = Set<String>(), rejected = 0
+            var candidates: [(RSSItem, String, Date?)] = []
+            for item in items {
+                try Task.checkCancellation()
+                guard ArticleURL.validated(item.link) != nil,
+                      !feed.userAdded || CustomFeed.permittedLink(item.link) else { rejected += 1; continue }
+                let link = CanonicalURL.fingerprint(item.link)
+                guard !link.isEmpty, !link.contains("news.google.com"), !item.title.isEmpty else { continue }
+                guard urls.insert(link).inserted else { result.skippedDup += 1; continue }
+                let published = DateStamp.parse(item.date)
+                if !preview && !store.isWithinLookback(published ?? observedAt, hours: lookbackHours) {
+                    result.skippedOld += 1
+                    continue
+                }
+                candidates.append((item, link, published))
+            }
+            if feed.userAdded && urls.isEmpty { throw CustomFeed.Issue.empty }
+            candidates.sort { ($0.2 ?? .distantPast) > ($1.2 ?? .distantPast) }
+            let stamp = observedAt.ISO8601Format()
+            var extra = ["observed_at": stamp]
+            if feed.userAdded { extra["provider"] = "feed." + SourceHealth.identity(feed.url) }
+            for (item, link, published) in candidates.prefix(maxItems) {
+                let tags = Hashtagger.tags(desk: desk, title: item.title)
+                let (tweet, chars) = Hashtagger.tweet(title: item.title, url: link, tags: tags)
+                let id = FreshnessStore.articleID(url: link, fallback: item.title)
+                result.articles.append(Article(id: id, desk: desk, title: item.title, url: link,
+                    source: feed.label, published: published, summary: item.summary, tweet: tweet,
+                    tweetChars: chars, hashtags: tags, extra: extra))
+            }
+            if rejected > 0 {
+                result.sourceErrors.append("\(feed.label) · \(rejected) invalid article links skipped")
+                result.sourceChecks = [SourceCheck(source: feed.label, state: "partial", detail: "Invalid article URL skipped")]
+            } else {
+                result.sourceChecks = [SourceCheck(source: feed.label)]
+            }
+        } catch {
+            let detail: String
+            switch error {
+            case is PublicFeedTransport.Issue, is CustomFeed.Issue: detail = error.localizedDescription
+            case URLError.cannotParseResponse: detail = "Not a supported RSS or Atom document."
+            case URLError.dataLengthExceedsMaximum: detail = "Feed size limit exceeded."
+            case is CancellationError: detail = "Check cancelled."
+            default: detail = "Feed request or parsing failed."
+            }
+            result.cacheUpdates = []
+            result.sourceErrors = ["\(feed.label) · \(detail)"]
+            result.sourceChecks = [SourceCheck(source: feed.label, state: "unavailable", detail: detail)]
         }
-
-        collected.sort { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
-        if collected.count > maxItems { collected = Array(collected.prefix(maxItems)) }
-        return DeskResult(desk: desk, articles: collected, skippedOld: skippedOld, skippedDup: skippedDup, sourceErrors: errors, cacheUpdates: cacheUpdates, sourceChecks: checks)
+        return result
     }
 }
 
-struct RSSItem {
+struct RSSItem: Codable, Sendable {
     var title = ""
     var link = ""
     var summary = ""
     var date = ""
+
+    mutating func clean() {
+        func plain(_ text: String, limit: Int) -> String {
+            let safe = HTMLText.strip(text).unicodeScalars.filter {
+                !CharacterSet.controlCharacters.contains($0) && !$0.properties.isBidiControl
+            }
+            return String(safe.prefix(limit))
+        }
+        title = plain(title, limit: 480)
+        summary = plain(summary, limit: 600)
+        if date.utf8.count > 128 { date = "" }
+        if link.utf8.count > 8192 { link = "" }
+    }
+
+    // Conditional requests need the last list of reports on HTTP 304. New
+    // records store only normalized fields, never the original embedded HTML.
+    private static let prefix = Data("WireShadows RSS 1\n".utf8)
+    static func snapshot(_ items: [RSSItem]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return prefix + (try encoder.encode(items))
+    }
+
+    static func restore(_ data: Data) throws -> [RSSItem] {
+        guard data.count <= RSSParser.byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
+        guard data.starts(with: prefix) else { return try RSSParser.parseChecked(data: data) }
+        let items = try JSONDecoder().decode([Self].self, from: data.dropFirst(prefix.count))
+        guard items.count <= 2000, items.allSatisfy({
+            $0.title.unicodeScalars.count <= 480 && $0.summary.unicodeScalars.count <= 600 &&
+            $0.date.utf8.count <= 128 && $0.link.utf8.count <= 8192
+        }) else { throw URLError(.cannotParseResponse) }
+        return items
+    }
 }
 
 final class RSSParser: NSObject, XMLParserDelegate {
+    static let byteLimit = 4 * 1024 * 1024
     private var items: [RSSItem] = []
     private var current = RSSItem()
     private var inItem = false
@@ -124,14 +188,35 @@ final class RSSParser: NSObject, XMLParserDelegate {
     private var fieldDepth = 0
     private var text = ""
     private var validRoot = false
+    private var rejected = false
+    private var nodes = 0
+    private var hasSummary = false
+    private var clipped = false
 
     static func parse(data: Data) -> [RSSItem] { (try? parseChecked(data: data)) ?? [] }
 
-    static func parseChecked(data: Data) throws -> [RSSItem] {
+    static func parseChecked(data: Data, strict: Bool = false) throws -> [RSSItem] {
+        guard data.count <= byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
+        guard !data.contains(0), data.range(of: Data("<!DOCTYPE".utf8)) == nil,
+              data.range(of: Data("<!ENTITY".utf8)) == nil else { throw URLError(.cannotParseResponse) }
+        if strict {
+            guard let utf8 = String(data: data, encoding: .utf8) else { throw URLError(.cannotParseResponse) }
+            let start = utf8.drop(while: { $0 == "\u{FEFF}" || $0.isWhitespace })
+            if start.hasPrefix("<?xml") {
+                let declaration = String(start.prefix(512)).lowercased()
+                guard let end = declaration.range(of: "?>") else { throw URLError(.cannotParseResponse) }
+                let header = String(declaration[..<end.lowerBound])
+                if header.contains("encoding"),
+                   header.range(of: #"encoding\s*=\s*["'](utf-8|utf8|us-ascii)["']"#, options: .regularExpression) == nil {
+                    throw URLError(.cannotParseResponse)
+                }
+            }
+        }
         let parser = RSSParser(), xml = XMLParser(data: data)
         xml.delegate = parser
         xml.shouldResolveExternalEntities = false
-        guard xml.parse(), parser.validRoot else { throw URLError(.cannotParseResponse) }
+        xml.externalEntityResolvingPolicy = .never
+        guard xml.parse(), parser.validRoot, !parser.rejected, parser.depth == 0 else { throw URLError(.cannotParseResponse) }
         return parser.items
     }
 
@@ -140,9 +225,14 @@ final class RSSParser: NSObject, XMLParserDelegate {
         let tag = name(elementName)
         if depth == 0 { validRoot = ["rss", "feed", "rdf"].contains(tag) }
         depth += 1
-        if depth > 64 { parser.abortParsing(); return }
+        nodes += 1
+        if depth > 64 || nodes > 100_000 || !validRoot || Task.isCancelled {
+            rejected = true; parser.abortParsing(); return
+        }
         if !inItem && (tag == "item" || tag == "entry") {
+            guard items.count < 2000 else { rejected = true; parser.abortParsing(); return }
             inItem = true; itemDepth = depth; current = RSSItem(); field = nil
+            hasSummary = false
         }
         guard inItem else { return }
         if depth == itemDepth + 1, tag == "link", let href = attributeDict["href"],
@@ -151,11 +241,18 @@ final class RSSParser: NSObject, XMLParserDelegate {
             current.link = href
         }
         if field == nil && depth == itemDepth + 1 && ["title", "link", "guid", "id", "description", "summary", "content", "encoded", "pubdate", "published", "updated", "date"].contains(tag) {
-            field = tag; fieldDepth = depth; text = ""
+            field = tag; fieldDepth = depth; text = ""; clipped = false
         }
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if field != nil && text.count < 65536 { text += String(string.prefix(65536 - text.count)) }
+        guard field != nil, !clipped else { return }
+        let remaining = 16_384 - text.utf8.count
+        if string.utf8.count <= remaining {
+            text += string
+        } else {
+            text += String(decoding: string.utf8.prefix(remaining), as: UTF8.self)
+            clipped = true
+        }
     }
     func parser(_ parser: XMLParser, foundCDATA data: Data) {
         if let string = String(data: data, encoding: .utf8) { self.parser(parser, foundCharacters: string) }
@@ -166,15 +263,18 @@ final class RSSParser: NSObject, XMLParserDelegate {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch field {
             case "title": current.title = value
-            case "link": if current.link.isEmpty { current.link = value }
-            case "guid", "id": if current.link.isEmpty && value.hasPrefix("http") { current.link = value }
-            case "description", "summary", "content", "encoded": if current.summary.count < value.count { current.summary = value }
+            case "link": if !clipped && !value.isEmpty { current.link = value }
+            case "guid", "id": if !clipped && current.link.isEmpty && value.hasPrefix("http") { current.link = value }
+            case "description", "summary":
+                if !value.isEmpty { current.summary = value; hasSummary = true }
+            case "content", "encoded": if !hasSummary && current.summary.isEmpty { current.summary = value }
             case "pubdate", "published", "updated", "date": if current.date.isEmpty { current.date = value }
             default: break
             }
             self.field = nil; text = ""
-        } else if field != nil && ["p", "div", "br"].contains(tag) { text += " " }
+        } else if field != nil && ["p", "div", "br"].contains(tag) { self.parser(parser, foundCharacters: " ") }
         if depth == itemDepth && (tag == "item" || tag == "entry") {
+            current.clean()
             if !current.title.isEmpty { items.append(current) }
             inItem = false; field = nil
         }

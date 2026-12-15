@@ -55,6 +55,30 @@ final class SettingsStore: ObservableObject {
     @Published var bridgeEnabled: Bool
     @Published var agentsEnabled: Bool
     @Published var disabledSourceIDs: Set<String>
+    @Published private(set) var customFeeds: [CustomFeed]
+    var sources: [RegisteredSource] { FeedRegistry.builtIns + customFeeds.map(\.source) }
+
+    func setCustomFeed(_ feed: CustomFeed, replacing id: String? = nil, enabled: Bool) throws {
+        try CustomFeed.validate(feed, against: customFeeds, replacing: id)
+        var updated = customFeeds.filter { $0.id != id }
+        updated.append(feed)
+        let encoded = try JSONEncoder().encode(updated)
+        if let id { disabledSourceIDs.remove(id) }
+        if enabled { disabledSourceIDs.remove(feed.id) } else { disabledSourceIDs.insert(feed.id) }
+        customFeeds = updated
+        defaults.set(encoded, forKey: "customFeeds")
+        save()
+    }
+
+    func removeCustomFeed(_ id: String) throws {
+        guard customFeeds.contains(where: { $0.id == id }) else { throw CustomFeed.Issue.changed }
+        let updated = customFeeds.filter { $0.id != id }
+        let encoded = try JSONEncoder().encode(updated)
+        customFeeds = updated
+        defaults.set(encoded, forKey: "customFeeds")
+        disabledSourceIDs.remove(id)
+        save()
+    }
 
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
@@ -90,6 +114,7 @@ final class SettingsStore: ObservableObject {
         bridgeEnabled = defaults.bool(forKey: "bridgeEnabled")
         agentsEnabled = defaults.bool(forKey: "agentsEnabled")
         disabledSourceIDs = Set(defaults.stringArray(forKey: "disabledSourceIDs") ?? [])
+        customFeeds = CustomFeed.load(defaults.data(forKey: "customFeeds"))
         if let raw = defaults.array(forKey: "enabledDesks") as? [String] {
             enabledDesks = Set(raw.compactMap(Desk.init(rawValue:)))
         } else {
