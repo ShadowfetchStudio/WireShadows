@@ -254,6 +254,13 @@ enum ReaderWorkflow {
         reader.showDigest()
         out["noEmptyDigest"] = reader.panel == nil
         out["empty"] = reader.items.isEmpty && reader.selection == nil
+        reader.filters.clearRefinements()
+        try await settle { !reader.loading }
+        out["refined"] = reader.filters.text == "weather" && !reader.items.isEmpty && reader.filters.refinements.isEmpty
+        reader.findPublisher(top.article.source)
+        try await settle { !reader.loading }
+        out["publisher"] = reader.filters.text.isEmpty && reader.items.contains { $0.id == top.id }
+            && reader.filters.refinements == [top.article.source]
         reader.navigate(.today)
         try await settle { !reader.loading }
         out["restored"] = reader.selected?.id == last.id

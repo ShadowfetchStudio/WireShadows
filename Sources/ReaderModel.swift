@@ -125,6 +125,30 @@ struct ReaderFilters: Equatable {
             || onlyUpdates || currentOnly || includeMuted || changesOnly
     }
 
+    /// Filters that would otherwise be hidden inside the popover.
+    var refinements: [String] {
+        var labels: [String] = []
+        if let desk { labels.append(desk.title) }
+        if changesOnly { labels.append("Latest changes") }
+        if following { labels.append("Following") }
+        if includeMuted { labels.append("Muted included") }
+        if range == .custom {
+            labels.append(start.formatted(date: .numeric, time: .omitted) + " – " +
+                          end.formatted(date: .numeric, time: .omitted))
+        } else if range != .all { labels.append(range.rawValue) }
+        if !source.isEmpty { labels.append(ReaderText.singleLine(source, limit: 64)) }
+        return labels
+    }
+
+    mutating func clearRefinements() {
+        source = ""
+        desk = nil
+        range = .all
+        changesOnly = false
+        following = false
+        includeMuted = false
+    }
+
     func query(section: ReaderSection, sort: ReaderSort, cursor: ReaderCursor?, ids: Set<String>?,
                now: Date) -> ReaderQuery {
         var q = ReaderQuery()
@@ -238,6 +262,13 @@ final class ReaderModel: ObservableObject {
         load(target: retryTarget)
     }
 
+    func findPublisher(_ source: String) {
+        guard panel == nil, !source.isEmpty else { return }
+        navigate(.search)
+        searchPresented = false
+        filters = ReaderFilters(source: LibraryModel.clipped(source, 300))
+    }
+
     func showUpdates() {
         navigate(.following)
         filters.onlyUpdates = true
@@ -329,6 +360,11 @@ final class ReaderModel: ObservableObject {
                 guard let self, self.request == token else { return }
                 self.requestedInbox = false
                 self.loading = false
+                if target == nil {
+                    self.items = []
+                    self.next = nil
+                    self.selection = nil
+                }
                 self.retryTarget = target
                 self.problem = "Couldn’t load the library. Check Operations, then retry."
             }

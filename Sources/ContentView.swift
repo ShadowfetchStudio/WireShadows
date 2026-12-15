@@ -224,6 +224,8 @@ struct ReaderActions: View {
 
     var body: some View {
         Button("Open Original") { reader.engine.openStory(item.article) }.disabled(item.link == nil)
+        Button("Find Stories from This Publisher") { reader.findPublisher(item.article.source) }
+            .disabled(item.article.source.isEmpty)
         Button("Copy Link") { reader.copyLink(item) }.disabled(item.link == nil)
         if let link = item.link {
             ShareLink(item: link, subject: Text(verbatim: item.article.title),

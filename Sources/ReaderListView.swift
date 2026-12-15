@@ -71,7 +71,7 @@ struct ReaderListView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).background(Color.accentColor.opacity(0.1))
             }
             if reader.items.isEmpty {
-                empty
+                empty.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 stories
             }
@@ -144,6 +144,21 @@ struct ReaderListView: View {
                 }
                 .menuStyle(.borderlessButton).fixedSize().font(.callout)
             }
+            let refinements = reader.filters.refinements
+            if !refinements.isEmpty {
+                let summary = refinements.joined(separator: " · ")
+                HStack(spacing: 8) {
+                    Label { Text(verbatim: summary).lineLimit(1) } icon: {
+                        Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(Color.accentColor)
+                    }
+                    .help(summary)
+                    Spacer(minLength: 2)
+                    Button("Clear") { reader.filters.clearRefinements() }
+                        .accessibilityLabel("Clear advanced filters")
+                        .help("Keep the search text, scope and quick filters")
+                }.font(.callout).padding(.horizontal, 9).padding(.vertical, 6)
+                    .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
+            }
         }.padding(.horizontal, 16).padding(.vertical, 15)
     }
 
@@ -200,7 +215,7 @@ struct ReaderListView: View {
                 Toggle("Include muted sources", isOn: $reader.filters.includeMuted)
             }
             Text("Dates use publication time, or first observation if unknown. Revisions use the later update time.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).foregroundStyle(Theme.textMed).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Done") { showFilters = false }.keyboardShortcut(.defaultAction)
@@ -272,11 +287,20 @@ struct ReaderListView: View {
                 Text(engine.isFetching ? "Checking sources…" : "Opening the library…")
                     .foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !reader.problem.isEmpty {
+            ContentUnavailableView("Library unavailable", systemImage: "externaldrive.badge.exclamationmark",
+                                   description: Text("The current results couldn’t be read. Retry when storage is available."))
         } else if reader.filters.active {
             ContentUnavailableView {
                 Label("No matching stories", systemImage: "magnifyingglass")
             } description: { Text("Try a shorter search or broaden the filters.") }
-              actions: { Button("Clear All Filters") { reader.filters = ReaderFilters() } }
+              actions: {
+                  if !reader.filters.refinements.isEmpty && !reader.filters.text.isEmpty {
+                      Button("Keep Only Text") { reader.filters = ReaderFilters(text: reader.filters.text) }
+                          .help("Search all retained stories with the same text")
+                  }
+                  Button("Clear All Filters") { reader.filters = ReaderFilters() }
+              }
         } else if reader.current {
             ContentUnavailableView {
                 Label("No recent stories", systemImage: "newspaper")

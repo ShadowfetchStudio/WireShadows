@@ -27,6 +27,7 @@ struct LibraryView: View {
     @State private var showWatchTools = false
     @State private var watchName = ""
     @State private var message = ""
+    @State private var loadFailed = false
     @State private var subscribing = false
     @State private var loading = false
     private var busy: Bool { loading || subscribing }
@@ -120,8 +121,13 @@ struct LibraryView: View {
                     .font(.callout).foregroundStyle(Theme.textMed)
             }
             Divider()
-            if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }
-            if busy { ProgressView().controlSize(.small) }
+            if !message.isEmpty {
+                HStack {
+                    Text(message).font(.callout).textSelection(.enabled)
+                    if loadFailed { Button("Retry") { refresh += 1 }.disabled(busy) }
+                }
+            }
+            if busy { ProgressView().controlSize(.small).accessibilityLabel("Updating library") }
             List(rows, selection: $selected) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -134,7 +140,7 @@ struct LibraryView: View {
                 .padding(.vertical, 8)
                 .help("Priority reflects source breadth, corrections and disagreement. It doesn’t measure credibility.")
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { selected = item.id; editorID = item.id }
+                .onTapGesture(count: 2) { if !busy { selected = item.id; editorID = item.id } }
                 .tag(item.id)
             }
             HStack {
@@ -142,11 +148,11 @@ struct LibraryView: View {
                 Text("Showing \(offset + (rows.isEmpty ? 0 : 1))–\(offset + rows.count)").font(.callout.monospacedDigit())
                 Button("Next") { if let nextOffset { offset = nextOffset } }.disabled(nextOffset == nil || busy)
                 Spacer()
-                Button("Repair grouping…") { if let selected { repairID = selected } }.disabled(selected == nil)
+                Button("Repair grouping…") { if let selected { repairID = selected } }.disabled(selected == nil || busy)
                 Button("Open story and drafts") { if let selected { editorID = selected } }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(selected == nil)
+                    .disabled(selected == nil || busy)
             }
         }.padding(20).frame(minWidth: 1000, minHeight: 650)
         .sheet(isPresented:$showAlerts) { AlertsView(store:store) }
@@ -212,12 +218,14 @@ struct LibraryView: View {
             } onCancel: { worker.cancel() }
             try Task.checkCancellation()
             if result.0.isEmpty, offset > 0 { offset = max(0, offset - 50); return }
+            loadFailed = false
             (rows, nextOffset, preferences) = result
             if let selected, !rows.contains(where: { $0.id == selected }) { self.selected = nil }
             message = rows.isEmpty ? "No retained stories match these filters." : ""
         } catch is CancellationError { return }
         catch {
             guard !Task.isCancelled else { return }
+            loadFailed = true
             rows = []
             selected = nil
             nextOffset = nil
@@ -318,7 +326,7 @@ struct EditorialView: View {
                 VStack(alignment: .leading) {
                     Text("Research notes").font(.headline)
                     TextEditor(text: $notes).writingSurface().accessibilityLabel("Research notes").disabled(!canEdit)
-                    ForEach(sources, id: \.self) { source in HStack { Text(source); Spacer(); Button("Mute in library") { mute(source) } } }
+                    ForEach(sources, id: \.self) { source in HStack { Text(source); Spacer(); Button("Mute in library") { mute(source) }.disabled(busy) } }
                 }.padding().tabItem { Text("Notes / sources") }
             }
             if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }

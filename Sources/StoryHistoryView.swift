@@ -11,6 +11,14 @@ private struct StoryHistoryEntry: Identifiable, Sendable {
     let oldSummary: String?
     let summary: String?
     let fields: [String]
+
+    var summaryLabel: String {
+        if gap { return "Gap in history" }
+        if revision == 1 { return "First report" }
+        let titles = ["title": "Headline", "summary": "Excerpt", "sources": "Reports",
+                      "desks": "Desks", "disagreement": "Disagreement"]
+        return fields.isEmpty ? change.capitalized : fields.map { titles[$0] ?? $0 }.joined(separator: " · ")
+    }
 }
 
 struct StoryHistoryView: View {
@@ -23,6 +31,7 @@ struct StoryHistoryView: View {
     @State private var earlier: Int?
     @State private var loading = false
     @State private var retry = 0
+    @State private var expanded = Set<Int>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -36,43 +45,51 @@ struct StoryHistoryView: View {
                     Button("Older") { if let earlier { cursors.append(earlier) } }.disabled(loading || earlier == nil)
                 }
             }
-            Text("Newest first. A provider observation can repeat a report from another source.")
-                .font(.caption).foregroundStyle(Theme.textLow)
+            Text("Newest first. Separate reports can share a source.")
+                .font(.callout).foregroundStyle(Theme.textMed)
             if !error.isEmpty {
                 Text(error).foregroundStyle(Theme.warning)
                 Button("Retry") { retry &+= 1 }
             }
             ForEach(entries) { entry in
-                DisclosureGroup("Revision \(entry.revision) · \(entry.change.capitalized)") {
+                DisclosureGroup(isExpanded: Binding(get: { expanded.contains(entry.id) }, set: { show in
+                    if show { expanded.insert(entry.id) } else { expanded.remove(entry.id) }
+                })) {
                     VStack(alignment: .leading, spacing: 8) {
                         if entry.gap {
                             Text("The previous revision is missing from the retained history. Check your research archive for an earlier copy.")
                                 .font(.caption).foregroundStyle(Theme.warning)
                         }
-                        Text(entry.time).font(.caption).foregroundStyle(Theme.textLow)
+                        Text(entry.time).font(.callout).foregroundStyle(Theme.textMed)
                         if let old = entry.oldTitle, old != entry.title {
                             Text("Earlier headline").font(.caption.bold())
                             Text(old).foregroundStyle(Theme.textMed)
                             Text("Updated headline").font(.caption.bold())
                         }
                         Text(entry.title)
-                        if let summary = entry.summary {
-                            if let old = entry.oldSummary {
-                                Text("Earlier summary").font(.caption.bold())
-                                Text(old).foregroundStyle(Theme.textMed)
-                            }
-                            Text(entry.gap ? "Recorded summary" : "Updated summary").font(.caption.bold())
+                        if let old = entry.oldSummary, !old.isEmpty {
+                            Text("Earlier excerpt").font(.caption.bold())
+                            Text(old).foregroundStyle(Theme.textMed)
+                        }
+                        if let summary = entry.summary, !summary.isEmpty {
+                            Text(entry.oldSummary == nil ? "Recorded excerpt" : "Updated excerpt").font(.caption.bold())
                             Text(summary)
+                        } else if entry.oldSummary?.isEmpty == false {
+                            Text("No excerpt in this revision.").foregroundStyle(Theme.textMed)
                         }
-                        if !entry.gap && !entry.fields.isEmpty {
-                            Text("Changes · " + entry.fields.joined(separator: ", "))
-                                .font(.caption).foregroundStyle(Theme.textLow)
+                    }.padding(.vertical, 8).lineSpacing(3).textSelection(.enabled)
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Revision \(entry.revision) · \(entry.change.capitalized)").font(.headline)
+                        if entry.gap || entry.revision == 1 || !entry.fields.isEmpty {
+                            Text(entry.summaryLabel).font(.callout).foregroundStyle(entry.gap ? Theme.warning : Theme.textMed)
                         }
-                    }.padding(.vertical, 6).textSelection(.enabled)
+                    }.padding(.vertical, 4)
                 }
+                if entry.id != entries.last?.id { Divider() }
             }
         }
-        .padding(10).anbCard()
+        .padding(16).anbCard()
         .onChange(of: storyID) { cursors = [] }
         .onChange(of: revision) { cursors = [] }
         .task(id: "\(storyID):\(revision):\(cursors.last ?? 0):\(retry)") {
@@ -103,6 +120,7 @@ struct StoryHistoryView: View {
                     return (records, page.earlier)
                 }.value
                 guard !Task.isCancelled else { return }
+                expanded = Set(loaded.0.prefix(1).map(\.id))
                 entries = loaded.0
                 earlier = loaded.1
                 if entries.isEmpty { self.error = "No revisions are available in the current journal." }

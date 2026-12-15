@@ -58,6 +58,7 @@ def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     assert first["headlines"] == [row[2] for row in seed_reader.REPORTS[:5]]
     assert first["worldHeadlines"] == [row[2] for row in seed_reader.REPORTS if row[0] == "world"]
     assert not any(first[key] for key in ("listening", "auto", "agents", "connector", "error"))
+    assert first["refined"] and first["publisher"]
     assert first["selectionStable"] and first["restored"] and first["empty"]
     assert first["noNew"] and first["muted"]
     assert first["digestNoUpdates"] and first["digestProtected"] and first["noEmptyDigest"]
