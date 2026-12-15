@@ -284,6 +284,22 @@ enum ReaderWorkflow {
         try await settle { !reader.loading }
         out["following"] = reader.items.map { $0.article.title }
         out["updatedSaved"] = reader.counts.saved
+        _ = try engine.stories.withDB { db in
+            try engine.stories.run(db, "UPDATE reader_story_state SET follow_seen_seq=1 WHERE story_id=?", [top.id])
+        }
+        reader.filters.source = "no such publisher"
+        reader.filters.unread = true
+        reader.showUpdates()
+        try await settle { !reader.loading }
+        guard let update = reader.selected else { throw Failure.empty }
+        out["reviewUpdates"] = reader.reviewingUpdates && reader.counts.updates == 1 &&
+            update.id == top.id && update.followUpdate && update.unread && reader.filters.source.isEmpty
+        reader.markUpdateSeen(update)
+        try await settle { !reader.loading && !reader.writing }
+        out["acknowledged"] = reader.items.isEmpty && reader.counts.updates == 0 && reader.counts.followed == 1
+        reader.filters.onlyUpdates = false
+        try await settle { !reader.loading }
+        out["independent"] = reader.selected?.unread == true && reader.selected?.saved == true
         out["error"] = reader.problem
         return out
     }

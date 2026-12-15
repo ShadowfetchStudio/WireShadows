@@ -73,6 +73,7 @@ def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     saved = home / "reading.txt"
     assert saved.read_text() == digest and saved.stat().st_mode & 0o777 == 0o600
     assert first["search"] == [seed_reader.REPORTS[-1][2]]
+    assert first["reviewUpdates"] and first["acknowledged"] and first["independent"]
     assert first["following"] == [seed_reader.REPORTS[0][2]]
     assert first["updatedSaved"] == 4
     second = run("reopen")

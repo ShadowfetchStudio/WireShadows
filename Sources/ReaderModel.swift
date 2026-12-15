@@ -270,9 +270,19 @@ final class ReaderModel: ObservableObject {
         filters = ReaderFilters(source: LibraryModel.clipped(source, 300))
     }
 
+    var reviewingUpdates: Bool { section == .following && filters.onlyUpdates }
+
     func showUpdates() {
+        guard panel == nil else { return }
         navigate(.following)
-        filters.onlyUpdates = true
+        // The alert count covers every followed publisher, even if the
+        // current Following view has a date, source or unread filter.
+        filters = ReaderFilters(onlyUpdates: true)
+    }
+
+    func markUpdateSeen(_ item: ReaderItem) {
+        guard !loading, !writing, item.followUpdate else { return }
+        change(item, .seen(item.event))
     }
 
     func openHeadline(_ id: String) {

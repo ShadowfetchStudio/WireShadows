@@ -25,6 +25,7 @@ struct StoryHistoryView: View {
     let store: StoryStore
     let storyID: String
     let revision: Int
+    var seenThrough: Int? = nil
     @State private var entries: [StoryHistoryEntry] = []
     @State private var error = ""
     @State private var cursors: [Int] = []
@@ -45,7 +46,8 @@ struct StoryHistoryView: View {
                     Button("Older") { if let earlier { cursors.append(earlier) } }.disabled(loading || earlier == nil)
                 }
             }
-            Text("Newest first. Separate reports can share a source.")
+            Text(seenThrough == nil ? "Newest first. Separate reports can share a source." :
+                "Newest changes appear first.")
                 .font(.callout).foregroundStyle(Theme.textMed)
             if !error.isEmpty {
                 Text(error).foregroundStyle(Theme.warning)
@@ -80,6 +82,10 @@ struct StoryHistoryView: View {
                     }.padding(.vertical, 8).lineSpacing(3).textSelection(.enabled)
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
+                        if let seenThrough, entry.id > seenThrough {
+                            Label("Unseen update", systemImage: "star.fill")
+                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMed)
+                        }
                         Text("Revision \(entry.revision) · \(entry.change.capitalized)").font(.headline)
                         if entry.gap || entry.revision == 1 || !entry.fields.isEmpty {
                             Text(entry.summaryLabel).font(.callout).foregroundStyle(entry.gap ? Theme.warning : Theme.textMed)
@@ -100,7 +106,7 @@ struct StoryHistoryView: View {
             entries = []
             defer { if !Task.isCancelled { loading = false } }
             do {
-                let loaded = try await Task.detached(priority: .utility) {
+                let worker = Task.detached(priority: .utility) {
                     let page = try db.revisionPage(id, before: before)
                     let records = page.rows.reversed().map { row -> StoryHistoryEntry in
                         let story = row["story"] as? [String: Any] ?? [:]
@@ -118,7 +124,10 @@ struct StoryHistoryView: View {
                             fields: diff.keys.sorted())
                     }
                     return (records, page.earlier)
-                }.value
+                }
+                let loaded = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: { worker.cancel() }
                 guard !Task.isCancelled else { return }
                 expanded = Set(loaded.0.prefix(1).map(\.id))
                 entries = loaded.0

@@ -24,6 +24,10 @@ struct ContentView: View {
                 if let item = reader.selected {
                     StoryReaderView(reader: reader, item: item)
                         .id(item.id)
+                } else if reader.reviewingUpdates && reader.items.isEmpty && !reader.loading &&
+                            reader.problem.isEmpty && reader.counts.updates == 0 {
+                    ContentUnavailableView("No pending updates", systemImage: "checkmark.circle",
+                        description: Text("New revisions to stories you follow will appear here after a refresh."))
                 } else {
                     ContentUnavailableView("Select a story", systemImage: "text.book.closed",
                         description: Text("Choose a headline to read its excerpt, compare reports and see revisions."))
@@ -237,7 +241,7 @@ struct ReaderActions: View {
         Button(item.following ? "Unfollow Story" : "Follow Story") { reader.change(item, .follow(!item.following)) }
             .disabled(reader.writing)
         if item.followUpdate {
-            Button("Mark Update Seen") { reader.change(item, .seen(item.event)) }.disabled(reader.writing)
+            Button("Mark Update Seen") { reader.markUpdateSeen(item) }.disabled(reader.loading || reader.writing)
         }
         Divider()
         Button("Edit Story and Drafts…") { reader.panel = .editor(item.id) }

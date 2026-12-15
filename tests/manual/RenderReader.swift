@@ -169,6 +169,22 @@ struct RenderReader {
         try await draw(ReaderListView(reader: reader, engine: engine), "publisher", 305, 680)
         reader.filters.text = "nothing-matches"
         try await draw(ReaderListView(reader: reader, engine: engine), "filtered-empty", 305, 680)
+
+        // The fixture has two revisions. Simulate following after the first.
+        _ = try engine.stories.withDB { db in
+            try engine.stories.run(db, "INSERT INTO reader_story_state(story_id,followed_at,follow_seen_seq) VALUES (?,1,1)", [story.id])
+        }
+        reader.showUpdates()
+        for _ in 0..<250 where reader.loading { try await Task.sleep(for: .milliseconds(20)) }
+        guard let update = reader.selected, update.followUpdate else { throw Failure.profile }
+        for mode in [AppearanceMode.light, .dark] {
+            NSApp.appearance = mode.nsAppearance
+            try await draw(StoryReaderView(reader: reader, item: update), "updates-" + mode.rawValue, 380, 730)
+        }
+        reader.markUpdateSeen(update)
+        for _ in 0..<250 where reader.loading || reader.writing { try await Task.sleep(for: .milliseconds(20)) }
+        guard reader.items.isEmpty, reader.counts.updates == 0 else { throw Failure.profile }
+        try await draw(ReaderListView(reader: reader, engine: engine), "caught-up", 305, 680)
     }
 
     static func draw<V: View>(_ content: V, _ name: String, _ width: CGFloat, _ height: CGFloat) async throws {

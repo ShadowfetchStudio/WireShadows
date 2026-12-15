@@ -144,8 +144,13 @@ private struct ReaderCommands: Commands {
             Divider()
             Button("Today") { reader?.navigate(.today) }
                 .keyboardShortcut("1", modifiers: .command).disabled(reader == nil)
-            Button("Following") { reader?.navigate(.following) }
+            Button("Following") {
+                reader?.navigate(.following)
+                reader?.filters.onlyUpdates = false
+            }
                 .keyboardShortcut("2", modifiers: .command).disabled(reader == nil)
+            Button("Review Followed Updates") { reader?.showUpdates() }
+                .keyboardShortcut("2", modifiers: [.command, .shift]).disabled(reader == nil)
             Button("Saved") { reader?.navigate(.saved) }
                 .keyboardShortcut("3", modifiers: .command).disabled(reader == nil)
             Button("Search") { reader?.navigate(.search) }
@@ -176,6 +181,11 @@ private struct ReaderCommands: Commands {
             Button(item?.following == true ? "Unfollow Story" : "Follow Story") {
                 if let item { reader?.change(item, .follow(!item.following)) }
             }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
+            Divider()
+            Button("Mark Update Seen") {
+                if let item { reader?.markUpdateSeen(item) }
+            }.keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(item?.followUpdate != true || reader?.loading == true || reader?.writing == true)
             Divider()
             Button("Reading Digest…") { reader?.showDigest() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])

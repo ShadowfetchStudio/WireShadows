@@ -40,7 +40,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
         case .reading:
             [
                 ("Read a source", "Choose a headline, then use Story to read its attributed excerpt. Open Original visits the publisher in your browser. Use Reading Options in the toolbar for typeface, text size and compact rows. Settings → Reading also controls ordering and automatic read marks."),
-                ("Save or follow", "Save adds a research bookmark. Follow tracks updates even after an item leaves Today. In Following, choose Updates to see new revisions. Mark Seen clears one update independently of your read mark."),
+                ("Save or follow", "Save adds a research bookmark. Follow tracks updates even after an item leaves Today. Use ⇧⌘2 to review all followed updates in Timeline. Mark Seen (⇧⌘M) acknowledges the displayed story through its current revision. Your read mark stays separate."),
                 ("Compare and track changes", "Reports places two accounts side by side when there’s room. Use the selectors to compare other reports. Similar wording may come from a shared wire service. Timeline shows retained revisions."),
                 ("Search offline", "Press ⌘F and type in the toolbar search field to find a headline, excerpt or publisher across your library. Narrow results by source, desk, date and reading state. Clear All resets filters.")
             ]

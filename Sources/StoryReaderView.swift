@@ -12,10 +12,10 @@ struct StoryReaderView: View {
     @State private var left = 0
     @State private var right = 1
 
-    init(reader: ReaderModel, item: ReaderItem, initialTab: Tab = .article) {
+    init(reader: ReaderModel, item: ReaderItem, initialTab: Tab? = nil) {
         self.reader = reader
         self.item = item
-        _tab = State(initialValue: initialTab)
+        _tab = State(initialValue: initialTab ?? (reader.reviewingUpdates ? .history : .article))
     }
 
     var body: some View {
@@ -29,6 +29,10 @@ struct StoryReaderView: View {
             .frame(maxWidth: 410).padding(.horizontal, 24).padding(.vertical, 15)
             Divider()
             if tab != .article { attribution; Divider() }
+            if item.followUpdate && tab == .history {
+                updateBar
+                Divider()
+            }
             GeometryReader { viewport in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 21) {
@@ -46,7 +50,11 @@ struct StoryReaderView: View {
             }
         }
         .background(Theme.paper)
-        .task(id: item.article.storyJSON) {
+        .onChange(of: reader.reviewingUpdates) { _, reviewing in
+            tab = reviewing ? .history : .article
+        }
+        .task(id: tab == .history ? nil : item.article.storyJSON) {
+            guard tab != .history else { return }
             let value = item
             let loaded = await Task.detached(priority: .userInitiated) { value.reports() }.value
             guard !Task.isCancelled else { return }
@@ -56,6 +64,20 @@ struct StoryReaderView: View {
                 right = main == 0 ? 1 : 0
             }
         }
+    }
+
+    private var updateBar: some View {
+        HStack(spacing: 10) {
+            Label("Updates through revision \(item.revision)", systemImage: "star.fill")
+                .font(.callout.weight(.medium))
+            Spacer(minLength: 0)
+            Button("Mark Seen") { reader.markUpdateSeen(item) }
+                .disabled(reader.loading || reader.writing)
+                .accessibilityLabel("Mark updates through revision \(item.revision) seen")
+                .help("Acknowledge these revisions without changing read status (⇧⌘M)")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+        .background(Color.accentColor.opacity(0.08))
     }
 
     @ViewBuilder private var article: some View {
@@ -82,9 +104,11 @@ struct StoryReaderView: View {
         actionBar
         if item.followUpdate {
             HStack {
-                Label("New revision for a followed story", systemImage: "star.fill")
+                Button { tab = .history } label: {
+                    Label("Review changes", systemImage: "star.fill")
+                }.buttonStyle(.link)
                 Spacer()
-                Button("Mark Seen") { reader.change(item, .seen(item.event)) }.disabled(reader.writing)
+                Button("Mark Seen") { reader.markUpdateSeen(item) }.disabled(reader.loading || reader.writing)
             }.font(.callout).padding(12).background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
         if !item.note.isEmpty {
@@ -283,7 +307,22 @@ struct StoryReaderView: View {
     }
 
     @ViewBuilder private var history: some View {
-        Text("Timeline").font(.title.bold()).accessibilityAddTraits(.isHeader)
+        if item.followUpdate {
+            revisions
+            DisclosureGroup("Story dates") { dates }
+        } else {
+            Text("Timeline").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            dates
+            revisions
+        }
+    }
+
+    private var revisions: some View {
+        StoryHistoryView(store: reader.engine.stories, storyID: item.id, revision: item.revision,
+                         seenThrough: item.followUpdate ? item.followSeen : nil)
+    }
+
+    private var dates: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let date = item.article.published { dateRow("Published", date) }
             if let date = item.firstSeen { dateRow("First observed", date) }
@@ -292,7 +331,6 @@ struct StoryReaderView: View {
             if let date = item.followedAt { dateRow("Followed", date) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(16).anbCard()
-        StoryHistoryView(store: reader.engine.stories, storyID: item.id, revision: item.revision)
     }
 
     private func dateRow(_ text: String, _ date: Date) -> some View {

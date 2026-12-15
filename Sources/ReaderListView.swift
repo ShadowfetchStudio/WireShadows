@@ -173,7 +173,7 @@ struct ReaderListView: View {
     private func filterToggle(_ label: String, _ symbol: String, _ value: Binding<Bool>) -> some View {
         Toggle(isOn: value) {
             HStack(spacing: 5) {
-                Image(systemName: symbol).imageScale(symbol == "circle.fill" ? .small : .medium)
+                Image(systemName: value.wrappedValue ? "checkmark" : symbol).imageScale(symbol == "circle.fill" && !value.wrappedValue ? .small : .medium)
                     .font(symbol == "circle.fill" ? .caption2 : .caption).accessibilityHidden(true)
                 Text(label)
             }
@@ -290,6 +290,19 @@ struct ReaderListView: View {
         } else if !reader.problem.isEmpty {
             ContentUnavailableView("Library unavailable", systemImage: "externaldrive.badge.exclamationmark",
                                    description: Text("The current results couldn’t be read. Retry when storage is available."))
+        } else if reader.reviewingUpdates && reader.counts.updates == 0 {
+            ContentUnavailableView {
+                Label(reader.counts.followed == 0 ? "No followed stories" : "All caught up", systemImage: "star")
+            } description: {
+                Text(reader.counts.followed == 0 ? "Use Follow on a story to track future revisions." :
+                    "No new revisions to review.")
+            } actions: {
+                if reader.counts.followed == 0 {
+                    Button("Browse Today") { reader.navigate(.today) }
+                } else {
+                    Button("Show All Followed Stories") { reader.filters = ReaderFilters() }
+                }
+            }
         } else if reader.filters.active {
             ContentUnavailableView {
                 Label("No matching stories", systemImage: "magnifyingglass")
