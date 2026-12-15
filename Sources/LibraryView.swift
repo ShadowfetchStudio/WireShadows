@@ -24,6 +24,7 @@ struct LibraryView: View {
     @State private var bookmarked = false
     @State private var includeMuted = false
     @State private var includeMerged = false
+    @State private var showWatchTools = false
     @State private var watchName = ""
     @State private var message = ""
     @State private var busy = false
@@ -51,15 +52,18 @@ struct LibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Research library").font(.title2.bold())
-                Text("All retained stories, beyond the fresh batch").font(.caption).foregroundStyle(.secondary)
-                Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Label("Research Library", systemImage: "books.vertical").font(.title.bold())
+                Spacer()
+                Button("Alerts Inbox") { showAlerts = true }
+                Button("Review Queue") { apply(["status":"needs_review","sort":"priority","include_muted":"true"]) }
+                Divider().frame(height: 18)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             HStack {
                 TextField("Search title, summary and sources", text: $q)
                 TextField("Entity or location keyword", text: $entity)
                 TextField("Source name or URL", text: $source)
-            }.textFieldStyle(.roundedBorder)
+            }.textFieldStyle(.roundedBorder).controlSize(.large)
             HStack {
                 Picker("Desk", selection: $desk) { Text("All").tag(""); ForEach(Desk.allCases) { Text($0.title).tag($0.rawValue) } }
                 Picker("Provider", selection: $provider) { Text("All").tag(""); Text("Direct").tag("direct"); Text("World Monitor").tag("worldmonitor") }
@@ -87,41 +91,49 @@ struct LibraryView: View {
                         }
                     }
                 }
-                TextField("Watchlist name", text: $watchName).frame(width: 150)
-                Button("Save filters") { preference(kind: "search", name: watchName, value: filters) }.disabled(watchName.trimmingCharacters(in: .whitespaces).isEmpty)
                 Menu("Muted sources") {
                     ForEach(preferences.filter { $0.kind == "mute" }) { item in
                         Button("Unmute \(item.name)") { preference(kind: "mute", name: item.name, value: NSNull()) }
                     }
                 }
             }
-            HStack {
-                Button("Watch for changes") { enableAlerts() }.disabled(busy || includeMerged || watchName.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .help("Watch active story revisions. Turn off Include merged history to enable alerts.")
-                Button("Alerts inbox") { showAlerts = true }
-                Button("Review queue") { apply(["status":"needs_review","sort":"priority","include_muted":"true"]) }
-                Text("Alerts start with future matching revisions; approval review is separate.").font(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("Save Filters and Watch for Changes", isExpanded: $showWatchTools) {
+                HStack {
+                    TextField("Watchlist name", text: $watchName).textFieldStyle(.roundedBorder).frame(width: 180)
+                    Button("Save Filters") { preference(kind: "search", name: watchName, value: filters) }
+                        .disabled(watchName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Watch for Changes") { enableAlerts() }
+                        .disabled(busy || includeMerged || watchName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Text(includeMerged ? "Turn off merged history to enable alerts." : "Alerts start with future revisions. Approval review is separate.")
+                        .font(.callout).foregroundStyle(Theme.textMed)
+                    Spacer()
+                }.padding(.vertical, 6)
             }
-            Text("Priority highlights source breadth, corrections and disagreement for review. It is not a truth or credibility score.").font(.caption).foregroundStyle(.secondary)
+            if sort == "priority" {
+                Text("Priority reflects source breadth, corrections and disagreement. It doesn’t measure credibility.")
+                    .font(.callout).foregroundStyle(Theme.textMed)
+            }
+            Divider()
             if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }
             if busy { ProgressView().controlSize(.small) }
             List(rows, selection: $selected) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(item.title).font(.headline)
+                        Text(verbatim: item.title).font(.system(size: 14, weight: .semibold))
                         if item.bookmarked { Image(systemName: "bookmark.fill").foregroundStyle(Theme.gold) }
                         if item.merged { Label("Merged history", systemImage: "arrow.triangle.merge").font(.caption) }
                     }
-                    Text("\(item.source) · \(item.status.replacingOccurrences(of: "_", with: " ")) · review priority \(item.priority)").font(.caption).foregroundStyle(.secondary)
+                    Text("\(item.source) · \(item.status.replacingOccurrences(of: "_", with: " ")) · review priority \(item.priority)").font(.callout).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 5)
+                .padding(.vertical, 8)
+                .help("Priority reflects source breadth, corrections and disagreement. It doesn’t measure credibility.")
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { selected = item.id; editorID = item.id }
                 .tag(item.id)
             }
             HStack {
                 Button("Previous") { offset = max(0, offset - 50) }.disabled(offset == 0 || busy)
-                Text("Showing \(offset + (rows.isEmpty ? 0 : 1))–\(offset + rows.count)").font(.caption)
+                Text("Showing \(offset + (rows.isEmpty ? 0 : 1))–\(offset + rows.count)").font(.callout.monospacedDigit())
                 Button("Next") { if let nextOffset { offset = nextOffset } }.disabled(nextOffset == nil || busy)
                 Spacer()
                 Button("Repair grouping…") { if let selected { repairID = selected } }.disabled(selected == nil)
@@ -245,20 +257,27 @@ struct EditorialView: View {
                 Toggle("Bookmark", isOn: $bookmarked).disabled(retired)
                 Picker("Whole-package state", selection: $status) { ForEach(LibraryModel.states.sorted(), id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.disabled(retired)
             }
-            Text("Approve individual platforms in their tabs. Changing the whole-package state applies to every platform. Nothing is posted automatically.").font(.caption).foregroundStyle(.secondary)
-            ForEach(quality, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 5) {
+                Label("Approve platforms in their tabs. Package changes apply to all platforms. Nothing posts automatically.",
+                      systemImage: "info.circle").fontWeight(.medium)
+                ForEach(quality, id: \.self) { Text($0).foregroundStyle(Theme.textMed) }
+            }
+            .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12).background(Theme.paper, in: RoundedRectangle(cornerRadius: 8))
             TabView {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Story ID: \(storyID)").font(.caption).textSelection(.enabled)
                         if !groupingDetails.isEmpty { Text(groupingDetails).font(.callout).textSelection(.enabled) }
-                        Text(summary.isEmpty ? "No summary was supplied by this source." : summary).textSelection(.enabled)
+                        Text(verbatim: summary.isEmpty ? "No summary was supplied by this source." : summary)
+                            .font(.system(size: 16)).lineSpacing(4).textSelection(.enabled)
+                        Divider()
                         Text("Read the original sources").font(.headline)
                         ForEach(sourceURLs, id: \.self) { raw in
                             if let url = ArticleURL.validated(raw) {
                                 Link(raw, destination: url).textSelection(.enabled)
                             } else { Text(raw).textSelection(.enabled) }
                         }
+                        Text("Story ID: \(storyID)").font(.callout.monospaced()).foregroundStyle(Theme.textMed).textSelection(.enabled)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }.tabItem { Text("Story") }
                 Group {
@@ -271,13 +290,14 @@ struct EditorialView: View {
                 draftEditor("narration", label: "Narration starter — verify and develop before recording").tabItem { Text("Narration") }
                 ScrollView { StoryHistoryView(store: store, storyID: storyID, revision: revision).padding() }.tabItem { Text("History") }
                 VStack(alignment: .leading) {
-                    Text("Research notes"); TextEditor(text: $notes).disabled(retired)
+                    Text("Research notes").font(.headline)
+                    TextEditor(text: $notes).writingSurface().accessibilityLabel("Research notes").disabled(retired)
                     ForEach(sources, id: \.self) { source in HStack { Text(source); Spacer(); Button("Mute in library") { mute(source) } } }
                 }.padding().tabItem { Text("Notes / sources") }
             }
             if !message.isEmpty { Text(message).font(.callout).textSelection(.enabled) }
             if busy { ProgressView().controlSize(.small) }
-            if dirty { Text("Unsaved changes. The brief and exports contain the last saved version.").font(.caption).foregroundStyle(.orange) }
+            if dirty { Text("Unsaved changes. The brief and exports contain the last saved version.").font(.callout).foregroundStyle(Theme.warning) }
             HStack {
                 Button("Reload saved version") { if dirty { pendingDiscard = "reload" } else { load() } }.disabled(busy)
                 Button(drafts.isEmpty ? "Generate draft templates" : "Regenerate templates…") { if drafts.isEmpty { save(generate: true) } else { confirmGenerate = true } }.disabled(retired || busy)
@@ -346,15 +366,15 @@ struct EditorialView: View {
                 .disabled((drafts[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.disabled(!loaded || status != savedStatus || busy)
             if status != savedStatus { Text("Save or revert the whole-package state change first.").font(.caption) }
-            Text(label).font(.caption)
-            TextEditor(text: Binding(get: { drafts[key] ?? "" }, set: { drafts[key] = $0 })).font(.body).accessibilityLabel(label)
+            Text(label).font(.headline)
+            TextEditor(text: Binding(get: { drafts[key] ?? "" }, set: { drafts[key] = $0 })).writingSurface().accessibilityLabel(label)
             if key == "x_post" {
                 let overLimit = !xValid || (xWeightedLength ?? 0) > 280
                 Text(xWeightedLength.map { "\($0) / 280 weighted characters" } ?? "X validation unavailable")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(overLimit ? Theme.danger : .secondary)
             }
-            if let second { Text("Description").font(.caption); TextEditor(text: Binding(get: { drafts[second] ?? "" }, set: { drafts[second] = $0 })).accessibilityLabel("YouTube description") }
+            if let second { Text("Description").font(.headline); TextEditor(text: Binding(get: { drafts[second] ?? "" }, set: { drafts[second] = $0 })).writingSurface().accessibilityLabel("YouTube description") }
         }.padding().disabled(retired)
     }
     private func apply(_ row: [String: Any], brief: [String: Any]?, repairReason: String?) {
@@ -461,5 +481,16 @@ struct EditorialView: View {
                 NSWorkspace.shared.activateFileViewerSelecting([folder]); message = "Exported the saved version to \(folder.lastPathComponent)."
             } catch { message = "Could not export the research package." }
         }
+    }
+}
+
+private extension TextEditor {
+    func writingSurface() -> some View {
+        font(.system(size: 14))
+            .lineSpacing(4)
+            .scrollContentBackground(.hidden)
+            .padding(10)
+            .background(Theme.paper, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator).allowsHitTesting(false))
     }
 }

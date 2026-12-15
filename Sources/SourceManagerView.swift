@@ -59,7 +59,7 @@ struct SourceManagerView: View {
                                             }
                                             Spacer()
                                             if !settings.enabledDesks.contains(desk) || settings.disabledSourceIDs.contains(source.id) {
-                                                Text("Off").font(.caption).foregroundStyle(.secondary)
+                                                Text("Off").font(.callout).foregroundStyle(Theme.textMed)
                                             }
                                             if muted.contains(source.name) { Image(systemName: "speaker.slash").help("Muted") }
                                         }.tag(source.id)
@@ -142,7 +142,7 @@ struct SourceManagerView: View {
                         .disabled(saving)
                 }
                 Text("Disabling takes effect at the next refresh. Muting hides stories with no other visible publisher. Both keep the research history.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             Section("Health") {
                 HStack {
@@ -150,7 +150,7 @@ struct SourceManagerView: View {
                     if checkingID == item.id { ProgressView().controlSize(.small) }
                 }
                 Text("Testing contacts the source and updates its health. It adds no stories, deliveries or alerts.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
                 if let sample, sample.id == item.id { SampleHeadlines(sample: sample) }
                 LabeledContent("Last result", value: (row["last_state"] as? String)?.capitalized ?? "Not checked")
                 LabeledContent("Last attempt", value: date(row["last_attempt"]))
@@ -164,7 +164,7 @@ struct SourceManagerView: View {
             }
             Section("Source use") {
                 Text("Keep attribution and open the original for complete coverage. Review the publisher’s terms before sharing or reusing material.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
         }.formStyle(.grouped)
     }

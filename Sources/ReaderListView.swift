@@ -100,9 +100,9 @@ struct ReaderListView: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .center, spacing: 9) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(reader.section.title).font(.title2.bold())
+                    Text(reader.section.title).font(.title.bold())
                         .lineLimit(1).minimumScaleFactor(0.85).accessibilityAddTraits(.isHeader)
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.callout).foregroundStyle(Theme.textMed).lineLimit(1)
                 }
                 Spacer()
                 if engine.working || reader.loading {
@@ -113,7 +113,7 @@ struct ReaderListView: View {
                     Label("Filters", systemImage: reader.filters.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                         .labelStyle(.iconOnly).font(.title3).foregroundStyle(reader.filters.active ? Color.accentColor : .secondary)
                 }
-                .buttonStyle(.plain).help("Filter and sort stories")
+                .buttonStyle(.borderless).frame(width: 28, height: 28).help("Filter stories")
                 .popover(isPresented: $showFilters) { filters }
             }
             if reader.section == .search {
@@ -131,6 +131,8 @@ struct ReaderListView: View {
                 }
                 Spacer(minLength: 0)
                 Menu {
+                    Toggle("Compact List", isOn: $settings.compactList)
+                    Divider()
                     Picker("Sort by", selection: $settings.readerSort) {
                         ForEach(ReaderSort.allCases) { Text($0.rawValue).tag($0) }
                     }
@@ -160,7 +162,7 @@ struct ReaderListView: View {
                     .font(symbol == "circle.fill" ? .caption2 : .caption).accessibilityHidden(true)
                 Text(label)
             }
-        }.toggleStyle(.button).controlSize(.small)
+        }.toggleStyle(.button).controlSize(.regular).font(.callout)
     }
 
     private var filters: some View {
@@ -213,7 +215,7 @@ struct ReaderListView: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.rows) { item in
-                            ReaderRow(item: item, freshness: freshness(of: item))
+                            ReaderRow(item: item, compact: settings.compactList, freshness: freshness(of: item))
                                 .tag(item.id)
                                 .listRowInsets(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))
                                 .contextMenu { ReaderActions(reader: reader, item: item) }
@@ -332,7 +334,7 @@ struct ReaderListView: View {
             } else {
                 Text("\(reader.items.count) shown").monospacedDigit()
             }
-        }.font(.caption).foregroundStyle(.secondary).controlSize(.small)
+        }.font(.callout).foregroundStyle(Theme.textMed).controlSize(.small)
             .padding(.horizontal, 14).frame(height: 34)
     }
 
@@ -361,32 +363,39 @@ struct ReaderListView: View {
 
 private struct ReaderRow: View {
     let item: ReaderItem
+    let compact: Bool
     let freshness: String?
     @Environment(\.backgroundProminence) private var prominence
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var detailColor: Color {
+        prominence == .increased || contrast == .increased ? .primary : Theme.textMed
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Circle().fill(item.unread ? (prominence == .increased ? Color.primary : .accentColor) : .clear)
                 .frame(width: 7, height: 7).padding(.top, 5)
                 .accessibilityLabel(item.unread ? "Unread" : "Read")
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                 HStack(spacing: 6) {
                     Text(verbatim: item.article.source).font(.callout.weight(.medium)).lineLimit(1)
                     if item.saved { Image(systemName: "bookmark.fill").accessibilityLabel("Saved") }
                     if item.following { Image(systemName: "star.fill").accessibilityLabel("Following") }
                     Spacer(minLength: 1)
                     TimelineView(.periodic(from: .now, by: 60)) { _ in
-                        Text(DateStamp.age(item.time)).monospacedDigit().lineLimit(1)
+                        Text(DateStamp.age(item.time)).monospacedDigit().fixedSize()
                     }
                         .help(item.time.formatted(date: .complete, time: .standard))
                         .accessibilityLabel(item.time.formatted(date: .abbreviated, time: .shortened))
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.callout).foregroundStyle(detailColor)
                 Text(verbatim: item.article.title)
-                    .font(.body.weight(item.unread ? .semibold : .regular))
+                    .font(.system(size: 14, weight: item.unread ? .semibold : .regular))
+                    .lineSpacing(1)
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                if !item.article.summary.isEmpty && item.article.summary != item.article.title {
+                if !compact && !item.article.summary.isEmpty && item.article.summary != item.article.title {
                     Text(verbatim: item.article.summary).font(.callout).lineLimit(2)
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(detailColor).fixedSize(horizontal: false, vertical: true)
                 }
                 if item.updatedSinceRead || item.reportCount > 1 || freshness != nil || item.followUpdate || item.revision > 1 {
                     HStack(spacing: 8) {
@@ -395,11 +404,11 @@ private struct ReaderRow: View {
                         else if item.revision > 1 { Text("Revision \(item.revision)") }
                         if item.reportCount > 1 { Label("\(item.reportCount) reports", systemImage: "square.stack") }
                         if let freshness { Text(freshness) }
-                    }.font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    }.font(.callout).lineLimit(1).foregroundStyle(detailColor)
                 }
             }
         }
-        .padding(.vertical, 9).contentShape(Rectangle())
+        .padding(.vertical, compact ? 6 : 11).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

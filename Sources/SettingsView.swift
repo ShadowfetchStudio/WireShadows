@@ -118,16 +118,16 @@ struct SettingsView: View {
                 Picker("Default order", selection: $settings.readerSort) {
                     ForEach(ReaderSort.allCases) { Text($0.rawValue).tag($0) }
                 }
+                Toggle("Compact list without excerpts", isOn: $settings.compactList)
                 Toggle("Mark stories read when selected", isOn: $settings.markOnSelection)
                 Text("Marking is manual by default. When enabled, a selection must stay open briefly. The Unread filter always uses manual marking so the story stays in view.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             Section("Reader") {
-                Stepper("Text size · \(settings.readerSize) pt", value: $settings.readerSize, in: 13...24)
+                ReadingControls(settings: settings)
                 Text("Read an excerpt and compare the original reports as the story develops.")
-                    .font(.system(size: CGFloat(settings.readerSize), design: .serif))
+                    .font(settings.readingFont)
                     .lineSpacing(5).padding(.vertical, 10)
-                Button("Use Default Size") { settings.readerSize = 17 }
             }
         }.formStyle(.grouped)
     }
@@ -144,13 +144,13 @@ struct SettingsView: View {
                     }
                 }
                 Text("Use File → Back Up Research for a live SQLite copy. To include settings and exports, quit the app and follow the backup instructions. Recovery needs Python 3.10 or later.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             Section("Reading activity") {
                 Button("Clear Read History…") { confirmClear = true }
                 if !historyMessage.isEmpty { Text(historyMessage).font(.callout) }
                 Text("Read flags are stored on this Mac. Search terms stay in memory unless you save a search in Research Library.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             Section("Connections") {
                 Text("Refreshing contacts enabled publishers and providers. Weather and market requests use your configured city and symbols. Opening an original takes you to its publisher. WireShadows has no account, sync or analytics service.")
@@ -207,7 +207,7 @@ struct SettingsView: View {
             }
             Section("Status") {
                 Text("Coverage · \(engine.coverageState.capitalized). Open Operations in the sidebar to inspect individual source checks.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
         }
         .formStyle(.grouped)
@@ -218,7 +218,7 @@ struct SettingsView: View {
             Section {
                 Button("Manage Sources…") { showSources = true }
                 Text("Desk and source changes apply to future refreshes. Existing research stays in the library.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             Section("Enabled Desks (\(settings.enabledDesks.count) of \(Desk.allCases.count))") {
                 ForEach(Desk.allCases) { desk in
@@ -291,7 +291,7 @@ struct SettingsView: View {
                         Button("Update Existing Skills…") { confirmSkillOverwrite = true }
                     }
                     if !engine.skillInstallMessage.isEmpty {
-                        Text(engine.skillInstallMessage).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(engine.skillInstallMessage).font(.callout).foregroundStyle(Theme.textMed).textSelection(.enabled)
                     }
                     HStack {
                         Button("Reload Credential") { engine.reloadBridgeCredential() }
@@ -305,13 +305,13 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Off. Existing clients need the new WireShadows token after import. Reconcile their checkpoints before reconnecting.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Theme.textMed)
                 }
             }
             Section("Agent connections") {
                 Toggle("Enable Hermes and OpenClaw discovery", isOn: $settings.agentsEnabled)
                 Text("Discovery checks your configured endpoints. Testing a reply can use paid model capacity. Story handoffs require a separate confirmation.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.textMed)
             }
             if settings.agentsEnabled {
                 Section("Hermes") {
@@ -329,7 +329,7 @@ struct SettingsView: View {
                         Text("Save credential changes in the Credentials tab before testing Hermes with the new token.")
                             .font(.caption).foregroundStyle(.orange)
                     }
-                    Text(engine.hermes.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(engine.hermes.detail).font(.callout).foregroundStyle(Theme.textMed).textSelection(.enabled)
                 }
                 Section("OpenClaw") {
                     TextField("Gateway URL", text: $settings.openClawURL)
@@ -337,8 +337,8 @@ struct SettingsView: View {
                     Button("Test OpenClaw Reply") { Task { await engine.testAgent(.openclaw) } }
                         .disabled(engine.sending || engine.agentTestRunning)
                     Text("Handoffs and reply tests use the openclaw CLI and its own configuration. Gateway checks only test reachability. The optional gateway token is stored for compatibility.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text(engine.openclaw.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(Theme.textMed)
+                    Text(engine.openclaw.detail).font(.callout).foregroundStyle(Theme.textMed).textSelection(.enabled)
                 }
             }
         }
@@ -402,5 +402,25 @@ struct SettingsView: View {
             }
         }
         credentialMessage = messages.isEmpty ? "No credential changes." : messages.joined(separator: "\n")
+    }
+}
+
+struct ReadingControls: View {
+    @ObservedObject var settings: SettingsStore
+
+    var body: some View {
+        Picker("Typeface", selection: $settings.systemTypeface) {
+            Text("Serif").tag(false)
+            Text("System").tag(true)
+        }.pickerStyle(.segmented)
+        HStack {
+            Stepper("Text size · \(settings.readerSize) pt", value: Binding(
+                get: { settings.readerSize },
+                set: { settings.adjustReaderSize(by: $0 - settings.readerSize) }
+            ), in: SettingsStore.readerSizes)
+            Button("Reset") { settings.adjustReaderSize(by: nil) }
+                .disabled(settings.readerSize == SettingsStore.defaultReaderSize)
+                .help("Use the default text size (⌘0)")
+        }
     }
 }

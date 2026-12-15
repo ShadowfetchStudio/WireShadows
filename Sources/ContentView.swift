@@ -5,6 +5,8 @@ struct ContentView: View {
     @ObservedObject var engine: NewsEngine
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject var reader: ReaderModel
+    @Environment(\.openWindow) private var openWindow
+    @State private var showReadingOptions = false
     @State private var columns: NavigationSplitViewVisibility = .all
     @SceneStorage("readerSection") private var sectionKey = ReaderSection.today.storageKey
     @SceneStorage("showInspector") private var showInspector = false
@@ -28,7 +30,7 @@ struct ContentView: View {
                 }
             }
             .frame(minWidth: 370, maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(Theme.paper)
             .background(GeometryReader { proxy in
                 Color.clear
                     .onAppear { readerRegion.rect = proxy.frame(in: .global) }
@@ -155,11 +157,9 @@ struct ContentView: View {
                     SettingsLink { Label("Settings", systemImage: "gearshape") }
                         .buttonStyle(.plain)
                     Spacer()
-                    if reader.counts.followed > 0 {
-                        Image(systemName: "star.fill").foregroundStyle(.secondary)
-                        Text("\(reader.counts.followed)").monospacedDigit()
-                            .help(ReaderText.quantity(reader.counts.followed, "followed story", "followed stories"))
-                    }
+                    Button { openWindow(id: "guide") } label: {
+                        Label("Guide", systemImage: "questionmark.circle")
+                    }.buttonStyle(.borderless).help("Open the WireShadows guide")
                 }
                 .font(.callout).padding(.horizontal, 17).padding(.vertical, 13)
             }.background(.bar)
@@ -190,12 +190,18 @@ struct ContentView: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if let item = reader.selected {
-                Button { reader.change(item, .read(item.unread)) } label: {
-                    Label(item.unread ? "Mark Read" : "Mark Unread", systemImage: item.unread ? "envelope.open" : "envelope.badge")
-                }.disabled(reader.writing).help(item.unread ? "Mark read (⇧⌘U)" : "Mark unread (⇧⌘U)")
-                Button { reader.bookmark(item) } label: {
-                    Label(item.saved ? "Unsave" : "Save", systemImage: item.saved ? "bookmark.fill" : "bookmark")
-                }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘S)" : "Save story (⌘S)")
+                Button { showReadingOptions.toggle() } label: {
+                    Label("Reading Options", systemImage: "textformat.size")
+                }
+                .help("Reading options")
+                .popover(isPresented: $showReadingOptions) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Reading Options").font(.headline)
+                        ReadingControls(settings: settings)
+                        Divider()
+                        Toggle("Compact List", isOn: $settings.compactList)
+                    }.padding(18).frame(width: 286)
+                }
                 if let link = item.link {
                     ShareLink(item: link, subject: Text(verbatim: item.article.title),
                               message: Text(verbatim: item.article.source)).help("Share publisher link")

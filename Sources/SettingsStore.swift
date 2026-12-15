@@ -63,6 +63,12 @@ final class SettingsStore: ObservableObject {
     @Published var appearance: AppearanceMode
     @Published var markOnSelection: Bool
     @Published var readerSize: Int
+    @Published var compactList: Bool {
+        didSet { defaults.set(compactList, forKey: "compactList") }
+    }
+    @Published var systemTypeface: Bool {
+        didSet { defaults.set(systemTypeface, forKey: "systemTypeface") }
+    }
     @Published var readerSort: ReaderSort
     @Published var notices: NoticePolicy {
         didSet { defaults.set(try? JSONEncoder().encode(notices), forKey: "localNotices") }
@@ -170,6 +176,8 @@ final class SettingsStore: ObservableObject {
             ?? "^GSPC,^DJI,^IXIC,SPY,QQQ,AAPL,MSFT,NVDA,GOOGL,AMZN,META,TSLA,BTC-USD,ETH-USD"
         appearance = AppearanceMode(rawValue: saved["appearance"] as? String ?? "") ?? .system
         markOnSelection = saved["markOnSelection"] as? Bool ?? false
+        compactList = saved["compactList"] as? Bool ?? false
+        systemTypeface = saved["systemTypeface"] as? Bool ?? false
         readerSize = min(24, max(13, saved["readerSize"] as? Int ?? 17))
         readerSort = ReaderSort(rawValue: saved["readerSort"] as? String ?? "") ?? .latest
         notices = NoticePolicy.load(saved["localNotices"] as? Data)
@@ -254,6 +262,8 @@ final class SettingsStore: ObservableObject {
         bridgeEnabled = false
         worldMonitorEnabled = false
         notices = NoticePolicy()
+        compactList = false
+        systemTypeface = false
         menuHeadlines = false
         setupCompleted = true
         save()

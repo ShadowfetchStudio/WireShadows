@@ -41,7 +41,7 @@ struct AlertsView: View {
                 Button("View \(ReaderText.quantity(followedUpdates, "update")) to followed stories", action: viewUpdates)
             }
             Text("Repeated matches for one story share an inbox item. Marking an alert seen leaves reading status and editorial approvals unchanged.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Theme.textMed)
             if !message.isEmpty { Text(message).foregroundStyle(Theme.warning).textSelection(.enabled) }
             if subscriptions.isEmpty {
                 Text("Enable a named search in Research library with Watch for changes.").foregroundStyle(.secondary)
@@ -73,14 +73,14 @@ struct AlertsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.title).font(.headline)
                     Text("\(item.name) · matched revision \(item.revision) · current revision \(item.current) · filter version \(item.subscriptionVersion)")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Theme.textMed)
                     if item.revision != item.current { Text("The story changed again after this match. Review the current report and retained history.").font(.caption).foregroundStyle(Theme.warning) }
                     if item.merged != nil { Text("This story was merged; Open current story follows its destination.").font(.caption).foregroundStyle(Theme.warning) }
                     HStack {
                         Button("Open current story") { editorID = Selection(id:item.merged ?? item.storyID) }
                         if item.unread {
                             Button("Mark seen") { change(["action":"mark_seen","name":item.name,"story_id":item.storyID,"expected_seq":item.seq]) }
-                        } else { Text("Seen").font(.caption).foregroundStyle(.secondary) }
+                        } else { Text("Seen").font(.callout).foregroundStyle(Theme.textMed) }
                     }
                 }.padding(.vertical, 5).accessibilityElement(children:.contain)
                }

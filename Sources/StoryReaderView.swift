@@ -40,11 +40,12 @@ struct StoryReaderView: View {
                     }
                     // About 70 characters per line at any reader text size.
                     .frame(maxWidth: tab == .compare ? 920 : CGFloat(settings.readerSize) * 40, alignment: .leading)
-                    .padding(.horizontal, 30).padding(.vertical, 27)
+                    .padding(.horizontal, viewport.size.width < 500 ? 20 : 34).padding(.vertical, 28)
                     .frame(maxWidth: .infinity, alignment: .top)
                 }.id(tab)
             }
         }
+        .background(Theme.paper)
         .task(id: item.article.storyJSON) {
             let value = item
             let loaded = await Task.detached(priority: .userInitiated) { value.reports() }.value
@@ -60,27 +61,23 @@ struct StoryReaderView: View {
     @ViewBuilder private var article: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(item.article.desks.map(\.title).joined(separator: "  /  ").uppercased())
-                    .font(.caption.weight(.bold)).tracking(0.9).foregroundStyle(Color.accentColor)
-                Spacer()
+                Image(systemName: item.article.desk.systemImage)
+                    .foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                Text(item.article.desks.map(\.title).joined(separator: "  ·  "))
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.textMed)
+                Spacer(minLength: 6)
                 if item.revision > 1 {
-                    Button("Revision \(item.revision)") { tab = .history }.buttonStyle(.link).font(.callout)
+                    Button("Revision \(item.revision)") { tab = .history }.buttonStyle(.plain).font(.callout.weight(.medium)).fixedSize().help("Show the story timeline")
                 }
             }
             Text(verbatim: item.article.title)
-                .font(.system(size: CGFloat(settings.readerSize + 14), weight: .bold, design: .serif))
+                .font(.system(size: CGFloat(settings.readerSize + 13), weight: .semibold, design: settings.readingDesign))
                 .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: item.article.source).font(.headline).textSelection(.enabled)
-                if let date = item.article.published {
-                    Text("Published \(date.formatted(date: .long, time: .shortened))")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Publication time unavailable").foregroundStyle(.secondary)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) { byline }.fixedSize()
+                VStack(alignment: .leading, spacing: 4) { byline }
             }
-            .font(.callout)
         }
         actionBar
         if item.followUpdate {
@@ -96,22 +93,22 @@ struct StoryReaderView: View {
         }
         Divider()
         VStack(alignment: .leading, spacing: 10) {
-            Text("Source excerpt").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Source excerpt").font(.callout.weight(.semibold)).foregroundStyle(Theme.textMed)
             if !item.article.summary.isEmpty && item.article.summary != item.article.title {
                 Text(verbatim: item.article.summary)
-                    .font(.system(size: CGFloat(settings.readerSize), design: .serif))
+                    .font(settings.readingFont)
                     .lineSpacing(6).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("This source provided a headline only. Open the original to read the report.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textMed)
             }
             if let url = item.link {
                 Link(destination: url) { Label(item.article.host, systemImage: "arrow.up.right.square") }
                     .font(.callout).help(url.absoluteString)
             } else {
                 Label("The original link is unavailable because the saved address is invalid.",
-                      systemImage: "link.badge.plus").foregroundStyle(.secondary)
+                      systemImage: "link.badge.plus").foregroundStyle(Theme.textMed)
             }
         }
         evidence
@@ -124,13 +121,13 @@ struct StoryReaderView: View {
             }
             if !item.article.hashtags.isEmpty {
                 Text(item.article.hashtags.joined(separator: "   ")).font(.callout)
-                    .foregroundStyle(.secondary).textSelection(.enabled)
+                    .foregroundStyle(Theme.textMed).textSelection(.enabled)
             }
             DisclosureGroup("X draft", isExpanded: $showDraft) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: item.article.tweet.isEmpty ? "Draft unavailable" : item.article.tweet).textSelection(.enabled)
                     HStack {
-                        Text("\(item.article.tweetChars) / 280 weighted characters").font(.caption).foregroundStyle(.secondary)
+                        Text("\(item.article.tweetChars) / 280 weighted characters").font(.caption).foregroundStyle(Theme.textMed)
                         Spacer()
                         Button("Copy") {
                             reader.engine.copyTweet(item.article)
@@ -142,19 +139,30 @@ struct StoryReaderView: View {
         }
     }
 
+    @ViewBuilder private var byline: some View {
+        Text(verbatim: item.article.source).font(.headline).textSelection(.enabled)
+        if let date = item.article.published {
+            Text(date.formatted(date: .long, time: .shortened))
+                .accessibilityLabel("Published \(date.formatted())")
+                .font(.callout).foregroundStyle(Theme.textMed)
+        } else {
+            Text("Publication time unavailable").font(.callout).foregroundStyle(Theme.textMed)
+        }
+    }
+
     /// Keeps the publisher and a way to the original visible on every tab.
     private var attribution: some View {
         HStack(spacing: 8) {
-            Image(systemName: "newspaper").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "newspaper").foregroundStyle(Theme.textMed).accessibilityHidden(true)
             Text(verbatim: item.article.source).font(.callout.weight(.medium)).lineLimit(1)
             if !item.article.host.isEmpty {
-                Text(verbatim: item.article.host).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: item.article.host).font(.callout).foregroundStyle(Theme.textMed).lineLimit(1)
             }
             Spacer(minLength: 8)
             Button { reader.engine.openStory(item.article) } label: {
                 Label("Open Original", systemImage: "arrow.up.right")
             }
-            .controlSize(.small).disabled(item.link == nil)
+            .controlSize(.regular).disabled(item.link == nil)
             .help("Open the publisher’s page in your browser")
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
@@ -163,31 +171,32 @@ struct StoryReaderView: View {
     }
 
     private var actionBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 9) { actionButtons }
-            HStack(spacing: 9) { actionButtons }.labelStyle(.iconOnly)
+        HStack(spacing: 14) {
+            Button { reader.engine.openStory(item.article) } label: {
+                Label("Open Original", systemImage: "arrow.up.right")
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
+            .disabled(item.link == nil).help("Open the publisher’s page in your browser")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { actionButtons }.fixedSize()
+                HStack(spacing: 4) { actionButtons }.labelStyle(.iconOnly)
+            }.buttonStyle(.plain)
         }
     }
 
     @ViewBuilder private var actionButtons: some View {
-        Button { reader.engine.openStory(item.article) } label: {
-            Label("Open Original", systemImage: "arrow.up.right")
-        }.buttonStyle(.borderedProminent).disabled(item.link == nil)
-            .help("Open the publisher’s page in your browser")
         Button { reader.bookmark(item) } label: {
             Label(item.saved ? "Saved" : "Save", systemImage: item.saved ? "bookmark.fill" : "bookmark")
+                .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
         }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘S)" : "Save for later (⌘S)")
         Button { reader.change(item, .follow(!item.following)) } label: {
             Label(item.following ? "Following" : "Follow", systemImage: item.following ? "star.fill" : "star")
+                .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
         }.disabled(reader.writing).help(item.following ? "Stop following (⇧⌘L)" : "Follow new revisions (⇧⌘L)")
         Button { reader.change(item, .read(item.unread)) } label: {
             Label(item.unread ? "Mark Read" : "Mark Unread", systemImage: item.unread ? "envelope.open" : "envelope.badge")
+                .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
         }.disabled(reader.writing).help(item.unread ? "Mark read (⇧⌘U)" : "Mark unread (⇧⌘U)")
-        if let link = item.link {
-            ShareLink(item: link, subject: Text(verbatim: item.article.title), message: Text(verbatim: item.article.source)) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }.help("Share the publisher link")
-        }
     }
 
     private var evidence: some View {
@@ -198,10 +207,10 @@ struct StoryReaderView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.reportCount == 1 ? "Source details" : "Compare \(item.reportCount) reports").font(.headline)
                         Text(reports.prefix(4).map(\.source).joined(separator: " · "))
-                            .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                            .font(.callout).foregroundStyle(Theme.textMed).lineLimit(2)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Divider()
@@ -212,22 +221,21 @@ struct StoryReaderView: View {
                         Text("Story timeline").font(.headline)
                         if let time = item.revision > 1 ? item.changedAt : item.firstSeen {
                             Text((item.revision > 1 ? "Updated " : "First observed ") + time.formatted(date: .abbreviated, time: .shortened))
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.callout).foregroundStyle(Theme.textMed)
                         }
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-        }.padding(15).background(Color(nsColor: .quaternaryLabelColor).opacity(0.4),
-                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }.padding(16).anbCard()
     }
 
     @ViewBuilder private func comparison(sideBySide: Bool) -> some View {
         Text(item.reportCount == 1 ? "Source details" : "Compare reports")
             .font(.title.bold()).accessibilityAddTraits(.isHeader)
-        Text("Reports can share a wire service or an original source. Multiple links do not establish independent confirmation.")
-            .foregroundStyle(.secondary)
+        Text("Reports may share a source. Check each original for independent confirmation.")
+            .foregroundStyle(Theme.textMed)
         if item.grouping == "legacy-title-overlap" {
             Label("This group was assembled by the older title-matching rule. Check each original before relying on the grouping.",
                   systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -239,7 +247,6 @@ struct StoryReaderView: View {
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
             layout {
                 reportColumn("First report", selection: $left, other: $right)
-                Divider()
                 reportColumn("Second report", selection: $right, other: $left)
             }
         } else if let report = reports.first {
@@ -260,10 +267,11 @@ struct StoryReaderView: View {
                     Text("\(report.id + 1). \(report.source)").tag(report.id)
                 }
             }.labelsHidden().accessibilityLabel(label)
+                .help(reports.indices.contains(selection.wrappedValue) ? reports[selection.wrappedValue].source : label)
             if reports.indices.contains(selection.wrappedValue) {
-                ReportDetail(report: reports[selection.wrappedValue])
+                ReportDetail(report: reports[selection.wrappedValue], showPublisher: false)
             }
-        }.frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+        }.frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading).padding(16).anbCard()
     }
 
     @ViewBuilder private var history: some View {
@@ -275,6 +283,7 @@ struct StoryReaderView: View {
             if let date = item.readAt, let revision = item.readRevision { dateRow("Read revision \(revision)", date) }
             if let date = item.followedAt { dateRow("Followed", date) }
         }
+        .padding(16).anbCard()
         StoryHistoryView(store: reader.engine.stories, storyID: item.id, revision: item.revision)
     }
 
@@ -284,32 +293,34 @@ struct StoryReaderView: View {
 }
 
 private struct ReportDetail: View {
+    @ObservedObject private var settings = SettingsStore.shared
     let report: ReaderReport
+    var showPublisher = true
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: report.source).font(.headline)
+            if showPublisher { Text(verbatim: report.source).font(.headline) }
             if let location = report.location, !location.isEmpty {
-                Label(location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(.secondary)
+                Label(location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(Theme.textMed)
             }
-            Text(verbatim: report.title).font(.title3.weight(.semibold)).fontDesign(.serif)
+            Text(verbatim: report.title).font(.title3.weight(.semibold)).fontDesign(settings.readingDesign)
             if let date = report.published {
                 Text("Published \(date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else { Text("Publication time unavailable").font(.caption).foregroundStyle(.secondary) }
+                    .font(.callout).foregroundStyle(Theme.textMed)
+            } else { Text("Publication time unavailable").font(.caption).foregroundStyle(Theme.textMed) }
             if !report.excerpt.isEmpty && report.excerpt != report.title {
-                Text(verbatim: report.excerpt).font(.body).lineSpacing(4)
+                Text(verbatim: report.excerpt).font(.system(size: CGFloat(max(13, settings.readerSize - 2)), design: settings.readingDesign)).lineSpacing(4)
             }
             if let url = ArticleURL.validated(report.url) {
                 Link(destination: url) { Label("Open Original", systemImage: "arrow.up.right") }
                     .help(url.absoluteString)
-            } else { Text("Invalid historical link").foregroundStyle(.secondary) }
+            } else { Text("Invalid historical link").foregroundStyle(Theme.textMed) }
             ForEach(report.observations) { value in
                 Divider()
                 VStack(alignment: .leading, spacing: 7) {
                     Text((value.id.hasPrefix("feed.") ? "Custom feed" : value.id == "worldmonitor" ? "World Monitor" : value.id.capitalized)
                          + (value.id == report.provider ? " · Selected" : "")).font(.callout.bold())
                     if value.source != report.source, !value.source.isEmpty { Text(verbatim: value.source) }
-                    if let date = value.seen { Text("Observed \(date.formatted())").font(.caption).foregroundStyle(.secondary) }
+                    if let date = value.seen { Text("Observed \(date.formatted())").font(.caption).foregroundStyle(Theme.textMed) }
                     if let date = value.published, date != report.published { Text("Published \(date.formatted())").font(.caption) }
                     if value.title != report.title { Text(verbatim: value.title).fontWeight(.medium) }
                     if value.excerpt != report.excerpt { Text(verbatim: value.excerpt) }

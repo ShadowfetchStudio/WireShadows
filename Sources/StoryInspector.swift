@@ -69,8 +69,11 @@ struct StoryInspector: View {
             if let item {
                 Form {
                     Section("Source") {
-                        LabeledContent("Publisher") { Text(verbatim: item.article.source).textSelection(.enabled) }
-                        LabeledContent("Website") { Text(verbatim: item.article.host.isEmpty ? "Unavailable" : item.article.host) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: item.article.source).font(.title3.weight(.semibold))
+                            Text(verbatim: item.article.host.isEmpty ? "Website unavailable" : item.article.host)
+                                .font(.callout).foregroundStyle(Theme.textMed)
+                        }.textSelection(.enabled).padding(.vertical, 4)
                         if let link = item.link {
                             Link(destination: link) { Label("Open Original", systemImage: "arrow.up.right.square") }
                                 .help(link.absoluteString)
@@ -91,7 +94,7 @@ struct StoryInspector: View {
                             }
                         } else {
                             Text(healthLoaded ? "No check recorded for this publisher yet." : "Loading…")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textMed)
                         }
                         Button("Manage Sources…") { reader.panel = .sources }
                     }
@@ -104,7 +107,7 @@ struct StoryInspector: View {
                         LabeledContent("Reports") { Text("\(item.reportCount)").monospacedDigit() }
                     }
                     Section("Your Research") {
-                        LabeledContent("Read") { Text(item.unread ? (item.updatedSinceRead ? "Updated since read" : "Unread") : "Read") }
+                        LabeledContent("Status") { Text(item.unread ? (item.updatedSinceRead ? "Updated since read" : "Unread") : "Read") }
                         LabeledContent("Saved") { Text(item.saved ? "Yes" : "No") }
                         LabeledContent("Following") { Text(item.following ? "Yes" : "No") }
                         if let date = item.readAt { dateRow("Last read", date) }
@@ -124,7 +127,9 @@ struct StoryInspector: View {
 
     private func dateRow(_ label: String, _ date: Date) -> some View {
         LabeledContent(label) {
-            Text(date.formatted(date: .abbreviated, time: .shortened)).monospacedDigit()
+            Text(date.formatted(date: .numeric, time: .shortened)).monospacedDigit()
+                .font(.callout).foregroundStyle(Theme.textMed)
+                .help(date.formatted(date: .complete, time: .standard))
         }
     }
 

@@ -67,6 +67,15 @@ struct RenderReader {
         else { throw Failure.profile }
         let settings = SettingsStore.shared
         settings.beginProfile(recovered: true)
+        guard !settings.compactList, !settings.systemTypeface else { throw Failure.profile }
+        settings.compactList = true
+        settings.systemTypeface = true
+        settings.adjustReaderSize(by: 100)
+        let reopened = SettingsStore()
+        guard reopened.compactList, reopened.systemTypeface, reopened.readerSize == 24 else { throw Failure.profile }
+        settings.beginProfile(recovered: true)
+        settings.adjustReaderSize(by: nil)
+        guard !settings.compactList, !settings.systemTypeface, settings.readerSize == 17 else { throw Failure.profile }
         let session = LaunchSession()
         session.check()
         guard let reader = session.reader else { throw Failure.profile }
@@ -78,6 +87,22 @@ struct RenderReader {
               reader.items.allSatisfy({ $0.article.host == "example.org" })
         else { throw Failure.profile }
         guard let story = reader.selected else { throw Failure.profile }
+        // Exercise the same selection path as J/K while layout preferences change.
+        for i in 0..<100 {
+            settings.compactList = i.isMultiple(of: 2)
+            settings.systemTypeface = i.isMultiple(of: 3)
+            for _ in 1..<reader.items.count {
+                guard reader.selectAdjacent(forward: true) else { throw Failure.profile }
+            }
+            guard !reader.selectAdjacent(forward: true) else { throw Failure.profile }
+            for _ in 1..<reader.items.count {
+                guard reader.selectAdjacent(forward: false) else { throw Failure.profile }
+            }
+            guard reader.selected?.id == story.id, !reader.selectAdjacent(forward: false) else { throw Failure.profile }
+            await Task.yield()
+        }
+        settings.compactList = false
+        settings.systemTypeface = false
         for mode in [AppearanceMode.light, .dark] {
             NSApp.appearance = mode.nsAppearance
             settings.appearance = mode
@@ -94,11 +119,24 @@ struct RenderReader {
             }
             try await draw(StoryReaderView(reader: reader, item: story, initialTab: .compare),
                            "narrow-" + mode.rawValue, 370, 620)
+            settings.compactList = true
+            settings.systemTypeface = true
+            settings.readerSize = 24
+            try await draw(ReaderListView(reader: reader, engine: engine), "compact-" + mode.rawValue, 305, 680)
+            try await draw(StoryReaderView(reader: reader, item: story), "large-" + mode.rawValue, 370, 720)
+            settings.compactList = false
+            settings.systemTypeface = false
+            settings.readerSize = SettingsStore.defaultReaderSize
+            try await draw(StoryReaderView(reader: reader, item: story, initialTab: .history),
+                           "history-" + mode.rawValue, 540, 720)
             try await draw(StoryInspector(reader: reader, item: story), "inspector-" + mode.rawValue, 300, 760)
             try await draw(SettingsView().environmentObject(engine), "settings-" + mode.rawValue, 704, 590)
         }
         NSApp.appearance = NSAppearance(named: .aqua)
         settings.appearance = .light
+        try await draw(LibraryView(store: engine.stories), "library", 1020, 700)
+        try await draw(EditorialView(store: engine.stories, storyID: story.id) {}, "editor", 880, 680)
+        try await draw(AlertsView(store: engine.stories), "alerts", 860, 620)
         try await draw(SourceManagerView(engine: engine), "sources", 800, 580)
         try await draw(FeedEditorView(store: engine.store, original: nil) { _ in }, "add-feed", 520, 540)
         let list = try FeedList.parse(Data("""

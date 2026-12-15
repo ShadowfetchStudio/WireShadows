@@ -135,7 +135,7 @@ struct LaunchView: View {
         .disabled(!session.busy.isEmpty)
         .frame(maxWidth: 590).padding(36)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Theme.paper)
         .onAppear { session.check() }
         .sheet(isPresented: $backingUp) { BackupView(review: session.reviewVerified) }
         .alert("Start with an empty library?", isPresented: $confirmFresh) {
@@ -150,8 +150,8 @@ struct LaunchView: View {
         VStack(spacing: 16) {
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable().interpolation(.high).frame(width: 104, height: 104).accessibilityHidden(true)
-            Text("WireShadows").font(.largeTitle.bold()).fontDesign(.serif)
-            Text("Read the latest reports, follow revisions and keep your research on this Mac.")
+            Text("WireShadows").font(.system(size: 30, weight: .semibold))
+            Text("Compare reports, follow stories and keep your research on this Mac.")
                 .font(.title3).multilineTextAlignment(.center).frame(maxWidth: 400)
             if session.legacyFound {
                 Label("Agent News Bot research found. Import a verified backup or start fresh. The original library stays in place.",
@@ -166,8 +166,8 @@ struct LaunchView: View {
                 Divider()
                 Toggle("Get stories now and every \(settings.refreshMinutes) minutes while open", isOn: $settings.autoRefresh)
                     .toggleStyle(.switch).frame(maxWidth: .infinity, alignment: .leading)
-                Text("WireShadows contacts publishers directly. No account or key is needed. Turn this off to start offline and refresh with ⌘R when you’re ready. Agent connections start off.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Get news directly from publishers without an account or API key. For offline reading, turn off automatic refresh and use ⌘R when ready. Agent connections start off.")
+                    .font(.callout).foregroundStyle(Theme.textMed).fixedSize(horizontal: false, vertical: true)
             }
             .padding(18).frame(maxWidth: 450, alignment: .leading).anbCard()
             HStack(spacing: 12) {
@@ -194,7 +194,7 @@ struct LaunchView: View {
         .sheet(isPresented: $customize) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Choose your desks").font(.title.bold())
-                Text("Change these any time in Settings.").foregroundStyle(.secondary)
+                Text("Change these any time in Settings.").foregroundStyle(Theme.textMed)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 16) {
                     ForEach(Desk.allCases) { desk in
                         Toggle(desk.title, isOn: Binding(get: { settings.enabledDesks.contains(desk) }, set: { enabled in
@@ -219,7 +219,7 @@ struct LaunchView: View {
                 ForEach(["stories", "events", "editorial", "consumers"], id: \.self) { key in
                     VStack(alignment: .leading) {
                         Text(info.counts[key, default: 0], format: .number).font(.title.bold())
-                        Text(key == "events" ? "Revisions" : key.capitalized).foregroundStyle(.secondary)
+                        Text(key == "events" ? "Revisions" : key.capitalized).foregroundStyle(Theme.textMed)
                     }
                 }
             }
@@ -231,17 +231,17 @@ struct LaunchView: View {
                             Text("Keep all as separate exports").tag("")
                             ForEach(info.roots, id: \.self) { Text($0).tag($0) }
                         }
-                        Text("Other folders are preserved in Imported Exports.").font(.caption).foregroundStyle(.secondary)
+                        Text("Other folders are preserved in Imported Exports.").font(.caption).foregroundStyle(Theme.textMed)
                     }
                     if let prefs = info.values, !prefs.description.isEmpty {
                         Toggle("Use these ordinary settings", isOn: $session.usePreferences)
-                        ForEach(prefs.description, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+                        ForEach(prefs.description, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.textMed) }
                     }
                     let feeds = info.reviewedFeeds
                     if !feeds.isEmpty {
                         Toggle("Import \(ReaderText.quantity(feeds.count, "custom feed")) paused", isOn: $session.useFeeds)
                         Text("Enable feeds individually in Sources after checking their addresses.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Theme.textMed)
                         DisclosureGroup("Review feed addresses") {
                             ForEach(feeds) { feed in
                                 VStack(alignment: .leading) {
@@ -258,7 +258,7 @@ struct LaunchView: View {
                     Text(session.usePreferences && info.values?.autoRefresh == true
                          ? "Your selected settings will start automatic refresh."
                          : "Automatic refresh stays off. You can refresh manually whenever you’re ready.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textMed)
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }.anbCard()
             HStack {
