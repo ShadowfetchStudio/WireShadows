@@ -86,7 +86,7 @@ struct ReaderListView: View {
         .onChange(of: reader.filters.currentOnly) {
             if !reader.current && reader.filters.changesOnly { reader.filters.changesOnly = false }
         }
-        .confirmationDialog("Mark \(marking.count) stories on this page as read?", isPresented: Binding(
+        .confirmationDialog("Mark \(ReaderText.quantity(marking.count, "story", "stories")) on this page as read?", isPresented: Binding(
             get: { !marking.isEmpty }, set: { if !$0 { marking = [] } }), presenting: marking) { snapshot in
             Button("Mark Page Read") { reader.markPageRead(snapshot) }
             Button("Cancel", role: .cancel) {}
@@ -172,8 +172,8 @@ struct ReaderListView: View {
 
     private var subtitle: String {
         if engine.isFetching { return "Refreshing sources…" }
-        if reader.section == .saved { return reader.counts.saved == 1 ? "1 bookmarked story" : "\(reader.counts.saved) bookmarked stories" }
-        if reader.section == .following { return "\(reader.counts.followed) followed · \(reader.counts.updates) updates" }
+        if reader.section == .saved { return ReaderText.quantity(reader.counts.saved, "bookmarked story", "bookmarked stories") }
+        if reader.section == .following { return "\(reader.counts.followed) followed · \(ReaderText.quantity(reader.counts.updates, "update"))" }
         if reader.section == .search { return reader.current ? "Current feed on this Mac" : "Retained library on this Mac" }
         return Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }

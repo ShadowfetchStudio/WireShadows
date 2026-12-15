@@ -128,7 +128,7 @@ struct ContentView: View {
                     if reader.counts.followed > 0 {
                         Image(systemName: "star.fill").foregroundStyle(.secondary)
                         Text("\(reader.counts.followed)").monospacedDigit()
-                            .help("\(reader.counts.followed) followed stories")
+                            .help(ReaderText.quantity(reader.counts.followed, "followed story", "followed stories"))
                     }
                 }
                 .font(.callout).padding(.horizontal, 17).padding(.vertical, 13)

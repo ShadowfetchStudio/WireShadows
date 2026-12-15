@@ -457,10 +457,11 @@ final class NewsEngine: ObservableObject {
         let coverageLabel = "Coverage: " + coverageState + " · "
         if changedCount == 0 {
             status = errors > 0
-                ? "No new stories returned · \(errors) source warnings. Full coverage could not be confirmed."
+                ? "No new stories returned · \(ReaderText.quantity(errors, "source warning")). Full coverage could not be confirmed."
                 : "No new or updated stories in the last \(Int(lookback))h."
         } else {
-            status = "\(changedCount) new or updated stories · \(errors) source warnings"
+            let changes = ReaderText.quantity(changedCount, "new or updated story", "new or updated stories")
+            status = "\(changes) · \(ReaderText.quantity(errors, "source warning"))"
         }
         status = coverageLabel + status
         if !saved { status += " · Snapshot not saved; see storage warning." }

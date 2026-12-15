@@ -33,7 +33,7 @@ struct ReadingDigest: Identifiable {
             let date = item.article.published.map { "Published " + $0.formatted(date: .abbreviated, time: .shortened) }
                 ?? "Publication time unknown"
             let summary = ReaderText.singleLine(item.article.summary, limit: 400)
-            let count = item.reportCount == 1 ? "1 report" : "\(item.reportCount) reports"
+            let count = ReaderText.quantity(item.reportCount, "report")
             return Entry(title: name.isEmpty ? "Untitled report" : name,
                          credit: "\(source.isEmpty ? "Unknown source" : source) · \(date) · Revision \(item.revision) · \(count)",
                          excerpt: summary == name ? "" : summary,

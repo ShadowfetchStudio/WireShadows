@@ -2,8 +2,13 @@ import Foundation
 import AppKit
 import Combine
 
-/// Bounded plain text for system menus and user-facing text exports.
+/// Plain text shared by the reader, system menus and local exports.
 enum ReaderText {
+    static func quantity(_ value: Int, _ singular: String, _ plural: String? = nil) -> String {
+        let noun = value == 1 ? singular : (plural ?? singular + "s")
+        return "\(value) \(noun)"
+    }
+
     static func singleLine(_ value: String, limit: Int) -> String {
         let scalars = value.unicodeScalars.prefix(limit + 1).map { scalar -> Unicode.Scalar in
             if CharacterSet.controlCharacters.contains(scalar) || scalar.properties.isBidiControl { return " " }

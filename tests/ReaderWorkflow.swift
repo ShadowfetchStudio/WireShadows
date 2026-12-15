@@ -136,6 +136,9 @@ enum ReaderWorkflow {
         settings.showMenuExtra = visible
         token.cancel()
         out["headlinesOff"] = !settings.menuHeadlines && engine.menuHeadlines.isEmpty
+        out["counts"] = ReaderText.quantity(1, "story", "stories") == "1 story" &&
+            ReaderText.quantity(0, "story", "stories") == "0 stories" &&
+            ReaderText.quantity(2, "revision") == "2 revisions"
         settings.menuHeadlines = true
         engine.refreshHeadlines()
         try await settle { engine.menuHeadlines.count == 5 }

@@ -97,7 +97,7 @@ private struct MenuStatus: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text("\(engine.articles.count) current stories")
+        Text(ReaderText.quantity(engine.articles.count, "current story", "current stories"))
         if let time = engine.lastChecked {
             Text("Checked \(time.formatted(date: .abbreviated, time: .shortened))")
         }

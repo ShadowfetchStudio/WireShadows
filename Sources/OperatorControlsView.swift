@@ -35,7 +35,13 @@ struct OperatorControlsView: View {
             }
             if !storage.isEmpty {
                 Text("Journal \(bytes("database_bytes")) · Reusable pages \(bytes("reusable_bytes")) · WAL \(bytes("wal_bytes")) · Volume free \(bytes("free_bytes"))").font(.callout)
-                Text("\(storage["stories"] as? Int ?? 0) stories · \(storage["events"] as? Int ?? 0) events · \(storage["unread_alerts"] as? Int ?? 0) unread alerts · \(storage["bookmarked_stories"] as? Int ?? 0) bookmarks").font(.caption)
+                let summary = [
+                    ReaderText.quantity(storage["stories"] as? Int ?? 0, "story", "stories"),
+                    ReaderText.quantity(storage["events"] as? Int ?? 0, "event"),
+                    ReaderText.quantity(storage["unread_alerts"] as? Int ?? 0, "unread alert"),
+                    ReaderText.quantity(storage["bookmarked_stories"] as? Int ?? 0, "bookmark")
+                ]
+                Text(summary.joined(separator: " · ")).font(.caption)
                 if storage["ingestion_blocked"] as? Bool == true {
                     Text("Ingestion paused: " + (storage["blocking_reasons"] as? [String] ?? []).joined(separator: ", "))
                         .foregroundStyle(.red).font(.callout.bold())
@@ -66,7 +72,7 @@ struct OperatorControlsView: View {
                     ForEach(Array(consumers.enumerated()), id: \.offset) { _, row in
                         VStack(alignment:.leading, spacing:4) {
                             Text(row["consumer"] as? String ?? "Consumer").font(.callout.bold())
-                            Text("Lag: \(row["lag"] as? Int ?? 0) events · Acknowledged: \(row["cursor"] as? Int ?? 0) · Offered: \(row["offered"] as? Int ?? 0) · Generation: \(row["generation"] as? Int ?? 0)").font(.caption)
+                            Text("Lag \(ReaderText.quantity(row["lag"] as? Int ?? 0, "event")) · Acknowledged \(row["cursor"] as? Int ?? 0) · Offered \(row["offered"] as? Int ?? 0) · Generation \(row["generation"] as? Int ?? 0)").font(.caption)
                             Text("Last acknowledgement: \(timestamp(row["last_ack_at"]))").font(.caption)
                             if let worker = row["lease_worker"] as? String, !worker.isEmpty {
                                 Text("Lease worker: \(worker) · Expires: \(timestamp(row["lease_expires_at"]))").font(.caption)

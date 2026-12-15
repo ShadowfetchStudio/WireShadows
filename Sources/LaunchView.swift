@@ -158,7 +158,7 @@ struct LaunchView: View {
             }
             VStack(spacing: 12) {
                 HStack {
-                    Label("\(settings.enabledDesks.count) news desks", systemImage: "newspaper")
+                    Label(ReaderText.quantity(settings.enabledDesks.count, "news desk", "news desks"), systemImage: "newspaper")
                     Spacer()
                     Button("Choose Desks…") { customize = true }
                 }
@@ -238,7 +238,7 @@ struct LaunchView: View {
                     }
                     let feeds = info.reviewedFeeds
                     if !feeds.isEmpty {
-                        Toggle("Import \(feeds.count) custom feeds, all paused", isOn: $session.useFeeds)
+                        Toggle("Import \(ReaderText.quantity(feeds.count, "custom feed")) paused", isOn: $session.useFeeds)
                         Text("Enable feeds individually in Sources after checking their addresses.")
                             .font(.caption).foregroundStyle(.secondary)
                         DisclosureGroup("Review feed addresses") {
@@ -251,7 +251,7 @@ struct LaunchView: View {
                         }
                     }
                     if info.skippedFeeds > 0 {
-                        Text("\(info.skippedFeeds) duplicate or invalid feeds will be skipped.").font(.callout)
+                        Text("\(ReaderText.quantity(info.skippedFeeds, "duplicate or invalid feed")) will be skipped.").font(.callout)
                     }
                     Text("Stop the old app and pause consumers before importing. Old files and this backup stay in place. Credentials are excluded. The bridge starts off with a new token. Reconcile consumers before reconnecting.")
                     Text(session.usePreferences && info.values?.autoRefresh == true

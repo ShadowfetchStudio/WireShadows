@@ -38,7 +38,7 @@ struct AlertsView: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             if followedUpdates > 0, let viewUpdates {
-                Button("View \(followedUpdates) updates to followed stories", action: viewUpdates)
+                Button("View \(ReaderText.quantity(followedUpdates, "update")) to followed stories", action: viewUpdates)
             }
             Text("Repeated matches for one story share an inbox item. Marking an alert seen leaves reading status and editorial approvals unchanged.")
                 .font(.caption).foregroundStyle(.secondary)

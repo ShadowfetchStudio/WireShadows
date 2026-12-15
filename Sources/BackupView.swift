@@ -21,7 +21,9 @@ struct BackupView: View {
             if let (url, info) = result {
                 Label("Backup verified", systemImage: "checkmark.seal.fill")
                     .font(.title.bold()).foregroundStyle(.green)
-                Text("\(info.counts["stories", default: 0]) stories · \(info.counts["events", default: 0]) revisions · \(ByteCountFormatter.string(fromByteCount: info.bytes, countStyle: .file))")
+                let stories = ReaderText.quantity(info.counts["stories", default: 0], "story", "stories")
+                let revisions = ReaderText.quantity(info.counts["events", default: 0], "revision")
+                Text("\(stories) · \(revisions) · \(ByteCountFormatter.string(fromByteCount: info.bytes, countStyle: .file))")
                 Text(verbatim: url.path).font(.callout).textSelection(.enabled)
                 Text("Keep this folder and its manifest together. To recover, select the folder in Import Backup before creating a new library.")
                 HStack {

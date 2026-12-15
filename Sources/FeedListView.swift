@@ -56,7 +56,7 @@ struct FeedListMenu: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "WireShadows Feeds.opml"
         panel.allowedContentTypes = [UTType(filenameExtension: "opml") ?? .xml]
-        panel.message = "Save names, desks and URLs for all \(settings.customFeeds.count) custom feeds, including paused ones. Choose a new file name."
+        panel.message = "Save names, desks and URLs for \(ReaderText.quantity(settings.customFeeds.count, "custom feed")). Paused feeds are included. Choose a new file name."
         guard panel.runModal() == .OK, let file = panel.url else { return }
         let feeds = settings.customFeeds
         working = true

@@ -90,7 +90,7 @@ struct GroupRepairView: View {
                         }
                         if !target.isEmpty {
                             Text(target["title"] as? String ?? "").font(.headline)
-                            Text("Destination revision \(target["revision"] as? Int ?? 0) · \((target["sources"] as? [Any] ?? []).count) sources").font(.caption)
+                            Text("Destination revision \(target["revision"] as? Int ?? 0) · \(ReaderText.quantity((target["sources"] as? [Any] ?? []).count, "source"))").font(.caption)
                             Text("The destination keeps its title and drafts. This story becomes a retained history record pointing to the destination; its drafts are not overwritten or combined.")
                             ForEach((target["sources"] as? [[String: Any]] ?? []).indices, id: \.self) { index in
                                 Text((target["sources"] as! [[String: Any]])[index]["url"] as? String ?? "").font(.caption).textSelection(.enabled)
@@ -138,7 +138,7 @@ struct GroupRepairView: View {
         .confirmationDialog("Apply this \(action) and require editorial review?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Apply \(action)") { Task { await apply() } }
         } message: {
-            Text(action == "split" ? "Move \(chosen.count) selected reports to a new story. Preserve original drafts and record your reason." : "Merge into \(target["title"] as? String ?? "the selected destination"). Both groups' histories and drafts remain available.")
+            Text(action == "split" ? "Move \(ReaderText.quantity(chosen.count, "selected report")) to a new story. Preserve original drafts and record your reason." : "Merge into \(target["title"] as? String ?? "the selected destination"). Both groups' histories and drafts remain available.")
         }
     }
     private func read(_ id: String) async throws -> [String: Any] {

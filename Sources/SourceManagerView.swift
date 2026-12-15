@@ -28,7 +28,7 @@ struct SourceManagerView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("Sources").font(.title2.bold())
-                Text("\(sources.count) connections").foregroundStyle(.secondary)
+                Text(ReaderText.quantity(sources.count, "connection")).foregroundStyle(.secondary)
                 Spacer()
                 FeedListMenu { id in
                     term = ""
