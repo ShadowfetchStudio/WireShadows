@@ -52,7 +52,7 @@ def test_bundled_macos_helpers_run_standalone_if_built(tmp_path):
     if not resources.is_dir():
         pytest.skip("build/WireShadows.app not built")
     assert (resources / "SKILL.md").is_file()
-    for helper in ("recovery.py", "maintenance.py", "retention.py", "application_recovery.py"):
+    for helper in ("recovery.py", "maintenance.py", "retention.py", "application_recovery.py", "migrate.py"):
         script = resources / helper
         assert script.is_file()
         env = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin"}

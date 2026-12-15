@@ -1,0 +1,157 @@
+"""Synthetic cutovers, with no installed app data or production defaults."""
+import json
+import os
+import plistlib
+import sqlite3
+import sys
+
+import pytest
+
+from test_worldmonitor import ROOT, article, swift_harness, swift
+from agent_newsbot.stories import StoryStore
+
+sys.path.insert(0, str(ROOT))
+from tools.recovery import migrate, application_recovery, recovery
+
+
+@pytest.fixture
+def legacy(tmp_path):
+    home = tmp_path / "AgentNewsBot"
+    store = StoryStore(home / "stories.sqlite")
+    store.alert_change(dict(action="subscribe", name="Moon", filters={"q": "lunar"},
+                            expected_version=0, enabled=True))
+    story = store.ingest([article()])[0]
+    store.save_editorial(story["id"], dict(expected_revision=1, expected_editorial_version=0,
+                         generate=True, notes="Pinned research", bookmarked=True))
+    store.save_editorial(story["id"], dict(expected_revision=1, expected_editorial_version=1,
+                         platform_status={"x": "approved"}))
+    store.library_settings("mute", "Another source", True, write=True)
+    store.library_settings("search", "Space", {"q": "orbiter"}, write=True)
+    consumer = store.consumer_change(dict(action="create", start="history", consumer="fixture"))
+    store.pending("fixture")
+    store.consumer_change(dict(action="lease", expected_generation=consumer["generation"],
+                               consumer="fixture", worker="paused"))
+    (home / "bridge.token").write_text("legacy-fixture-never-import")
+    exports = home / "Exports"
+    exports.mkdir()
+    (exports / "latest.json").write_text(json.dumps(dict(articles=[story])))
+    (exports / "bridge.token").write_text("legacy-fixture-never-import")
+    extra = tmp_path / "Research notes"
+    extra.mkdir()
+    (extra / "readme.txt").write_text("Exported fixture")
+    config = tmp_path / "prefs.plist"
+    config.write_bytes(plistlib.dumps(dict(autoRefresh=False, appearance="dark", hermesToken="omit-me",
+                           enabledDesks=["world", "science"], bridgePort=18081, markOnSelection=True,
+                           marketSymbols="AAPL,MSFT", weatherCity="Paris", maxPerDesk=500,
+                           worldMonitorURL="https://private.invalid", destination="/untrusted",
+                           hermesUseCLI=True, bridgeEnabled=True)))
+    archive = tmp_path / "backup"
+    application_recovery.backup(home, archive, platform="macos", config=config,
+                                exports={"snapshots": exports, "research": extra}, writers_stopped=True)
+    return home, archive, story["id"]
+
+
+def operation(binary, dest, archive, action="activate", snapshots="snapshots"):
+    return swift(binary, "migration", dest, ROOT / "tools/recovery/migrate.py", sys.executable,
+                 archive, action, snapshots)
+
+
+def test_application_cutover_through_native_coordinator(legacy, swift_harness, tmp_path):
+    old, archive, sid = legacy
+    target = tmp_path / "WireShadows"
+    original = (old / "stories.sqlite").read_bytes()
+    detail = operation(swift_harness, target, archive, "review")
+    assert detail["kind"] == "application" and detail["counts"]["stories"] == 1
+    assert not target.exists()
+    report = operation(swift_harness, target, archive)
+    assert report == detail
+    assert (target / "Exports/latest.json").read_bytes() == (old / "Exports/latest.json").read_bytes()
+    assert (target / "Imported Exports/research/readme.txt").read_text() == "Exported fixture"
+    assert not (target / "Exports/bridge.token").exists()
+    assert not (target / "configuration").exists()
+    assert (target / "bridge.token").stat().st_mode & 0o777 == 0o600
+    assert (target / "bridge.token").read_bytes() != (old / "bridge.token").read_bytes()
+    receipt = target / "WireShadows-Import.json"
+    assert receipt.stat().st_mode & 0o777 == 0o600
+    assert "omit-me" not in receipt.read_text() and "Paris" not in receipt.read_text()
+    assert json.loads(receipt.read_text())["source_counts"]["watch_matches"] == 1
+    with sqlite3.connect(old / "stories.sqlite") as a, sqlite3.connect(target / "stories.sqlite") as b:
+        for table in ["stories", "members", "identity_aliases", "editorial", "events", "library_preferences",
+                      "watch_alerts", "watch_matches", "group_repairs"]:
+            assert a.execute(f"SELECT * FROM {table}").fetchall() == b.execute(f"SELECT * FROM {table}").fetchall()
+        previous = a.execute("SELECT generation FROM consumer_meta").fetchone()[0]
+        assert b.execute("SELECT generation,lease_token FROM consumer_meta").fetchone() == (previous + 1, "")
+        assert b.execute("SELECT cursor,offered FROM consumers").fetchone() == (0, 0)
+        assert b.execute("SELECT story_id FROM reader_catalog").fetchone() == (sid,)
+        assert b.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert (old / "stories.sqlite").read_bytes() == original
+    token = (target / "bridge.token").read_bytes()
+    assert "already exists" in operation(swift_harness, target, archive)["error"]
+    assert (target / "bridge.token").read_bytes() == token
+    application_recovery.verify(archive)
+    # Rollback just means reopening the original journal with the original app.
+    assert StoryStore(old / "stories.sqlite").editorial(sid)["editorial"]["notes"] == "Pinned research"
+
+
+def test_preferences_require_opt_in_and_exclude_secrets_and_paths(legacy):
+    _, archive, _ = legacy
+    assert "values" not in migrate.review(archive)
+    settings = migrate.review(archive, show_settings=True)["values"]
+    assert settings == dict(autoRefresh=False, appearance="dark", enabledDesks=["science", "world"],
+                            markOnSelection=True, bridgePort=18081, weatherCity="Paris", marketSymbols="AAPL,MSFT")
+
+
+def test_research_only_backup_and_fresh_profile(legacy, swift_harness, tmp_path):
+    _, archive, _ = legacy
+    target = tmp_path / "WireShadows"
+    result = operation(swift_harness, target, archive / "research", snapshots="")
+    assert result["kind"] == "research" and not result["roots"] and not (target / "Exports").exists()
+    fresh = tmp_path / "fresh"
+    assert operation(swift_harness, fresh, archive, "new") == {"fresh": True}
+    assert fresh.stat().st_mode & 0o777 == 0o700
+    assert operation(swift_harness, fresh, archive, "new").get("error")
+
+
+@pytest.mark.parametrize("fault", ["interrupted", "tamper", "existing", "linked", "wrong-root", "race", "legacy"])
+def test_failure_preserves_both_profiles(fault, legacy, swift_harness, tmp_path):
+    old, archive, _ = legacy
+    before = (old / "stories.sqlite").read_bytes()
+    target = tmp_path / "WireShadows"
+    action, snapshots = "activate", "snapshots"
+    if fault == "interrupted":
+        (archive / "INCOMPLETE.json").touch()
+    elif fault == "tamper":
+        (archive / "configuration/settings.plist").write_text("altered")
+    elif fault == "existing":
+        target.mkdir()
+        (target / "sentinel").touch()
+    elif fault == "linked":
+        target.symlink_to(old)
+    elif fault == "wrong-root":
+        snapshots = "../configuration"
+    elif fault == "race":
+        action = "race"
+    elif fault == "legacy":
+        target = old
+    assert "error" in operation(swift_harness, target, archive, action, snapshots)
+    if fault == "existing":
+        assert (target / "sentinel").exists()
+    if fault == "race":
+        assert list(target.iterdir()) == []
+    if fault not in ("existing", "linked", "race", "legacy"):
+        assert not target.exists()
+    assert (old / "stories.sqlite").read_bytes() == before
+    assert (old / "bridge.token").read_text() == "legacy-fixture-never-import"
+
+
+def test_rejects_replaced_archive_and_insufficient_space(legacy, tmp_path, monkeypatch):
+    old, archive, _ = legacy
+    dest = tmp_path / "staging"
+    with pytest.raises(recovery.RecoveryError, match="changed"):
+        migrate.stage(archive, dest, digest="0" * 64)
+    digest = migrate.review(archive)["digest"]
+    monkeypatch.setattr(migrate.shutil, "disk_usage", lambda p: type("Disk", (), {"free": 0}))
+    with pytest.raises(recovery.RecoveryError, match="space"):
+        migrate.stage(archive, dest, digest=digest)
+    assert not os.path.lexists(dest)
+    assert (old / "stories.sqlite").exists()

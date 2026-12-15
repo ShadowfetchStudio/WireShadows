@@ -37,7 +37,7 @@ enum BridgeCredential {
     private static func ownedFile(_ fd: Int32) throws {
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw posix() }
-        guard (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == getuid() else { throw Failure.invalid }
+        guard (info.st_mode & S_IFMT) == S_IFREG, info.st_nlink == 1, info.st_uid == getuid() else { throw Failure.invalid }
         guard fchmod(fd, 0o600) == 0 else { throw posix() }
     }
 

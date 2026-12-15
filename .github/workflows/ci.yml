@@ -31,7 +31,7 @@ jobs:
           ./build.sh --arch arm64
           test "$(lipo -archs build/WireShadows.app/Contents/MacOS/WireShadows)" = arm64
           codesign --verify --deep --strict build/WireShadows.app
-          for helper in recovery maintenance retention application_recovery; do
+          for helper in recovery maintenance retention application_recovery migrate; do
             python3 -BS "build/WireShadows.app/Contents/Resources/$helper.py" --help >/dev/null
           done
       - name: Run regression and compatibility tests

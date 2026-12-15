@@ -4,6 +4,24 @@ import Security
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if args[1] == "migration" {
+            let coordinator = MigrationCoordinator(destination: URL(fileURLWithPath: args[2], isDirectory: true),
+                helper: URL(fileURLWithPath: args[3]), python: args[4])
+            do {
+                if args[6] == "new" {
+                    try coordinator.startFresh()
+                    try output(["fresh":true]); return
+                }
+                let source = URL(fileURLWithPath: args[5], isDirectory: true)
+                let info = try await coordinator.review(source)
+                if args[6] == "race" { try coordinator.startFresh() }
+                if args[6] != "review" {
+                    try await coordinator.activate(source, reviewed: info, snapshots: args[7], importSettings: false)
+                }
+                try output(["kind":info.kind,"counts":info.counts,"roots":info.roots,"size":info.bytes])
+            } catch { try output(["error":error.localizedDescription]) }
+            return
+        }
         if args[1] == "health-network" {
             let health = SourceHealth(path: URL(fileURLWithPath:args[2]))
             let results = await health.run(key:"network-fixture",source:"Fixture",desk:.science) {

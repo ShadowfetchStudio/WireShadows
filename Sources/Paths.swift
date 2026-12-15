@@ -11,14 +11,21 @@ enum AppPaths {
         return "ai.shadowfetch.wireshadows"
     }
 
-    static var support: URL {
-        let url: URL
+    /// Looking for an import must never create the destination.
+    static var profile: URL {
         if let home = ProcessInfo.processInfo.environment["WIRESHADOWS_HOME"], !home.isEmpty {
-            url = URL(fileURLWithPath: home, isDirectory: true)
-        } else {
-            url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("WireShadows", isDirectory: true)
+            return URL(fileURLWithPath: home, isDirectory: true).standardizedFileURL
         }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(appName, isDirectory: true)
+    }
+
+    static var legacyProfile: URL {
+        profile.deletingLastPathComponent().appendingPathComponent("AgentNewsBot", isDirectory: true)
+    }
+
+    static var support: URL {
+        let url = profile
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return url
     }
@@ -46,6 +53,7 @@ enum AppPaths {
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(fd) }
         var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, fchmod(fd, mode_t(0o600)) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              info.st_uid == getuid(), fchmod(fd, mode_t(0o600)) == 0 else { throw CocoaError(.fileWriteNoPermission) }
     }
 }

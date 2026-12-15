@@ -16,7 +16,7 @@ APP = ROOT / "build" / "WireShadows.app"
 RESOURCES = {
     "AppIcon.icns", "SKILL.md", "BuildInfo.json", "LICENSE.txt", "twitter-text.js",
     "twitter-text-LICENSE.txt", "punycode-LICENSE.txt", "twemoji-parser-LICENSE.txt",
-    "recovery.py", "application_recovery.py", "maintenance.py", "retention.py",
+    "recovery.py", "application_recovery.py", "maintenance.py", "retention.py", "migrate.py",
     "RESEARCH_RECOVERY.md", "APPLICATION_RECOVERY.md", "HISTORY_RETENTION.md",
     "SAVED_SEARCH_ALERTS.md", "OPERATIONS.md",
 }

@@ -73,7 +73,7 @@ iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
 cp "$PROJECT_DIR/Resources/vendor/twitter-text.js" "$APP_DIR/Contents/Resources/"
 cp "$PROJECT_DIR/Resources/vendor/"*-LICENSE.txt "$APP_DIR/Contents/Resources/"
 cp "$PROJECT_DIR/skills/wireshadows/SKILL.md" "$APP_DIR/Contents/Resources/SKILL.md"
-for helper in recovery maintenance retention application_recovery; do
+for helper in recovery maintenance retention application_recovery migrate; do
     cp "$PROJECT_DIR/tools/recovery/$helper.py" "$APP_DIR/Contents/Resources/"
 done
 cp "$PROJECT_DIR/docs/RESEARCH_RECOVERY.md" "$PROJECT_DIR/docs/HISTORY_RETENTION.md" "$PROJECT_DIR/docs/SAVED_SEARCH_ALERTS.md" "$PROJECT_DIR/docs/APPLICATION_RECOVERY.md" "$PROJECT_DIR/docs/OPERATIONS.md" "$APP_DIR/Contents/Resources/"
