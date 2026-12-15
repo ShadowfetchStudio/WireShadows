@@ -1453,6 +1453,8 @@ def test_native_snapshot_atomic_failure_preservation_and_retry(swift_harness, tm
     assert json.loads(latest.read_text()) == {'value': 'retry'}
     archive = Path(first['archive'])
     assert archive.read_bytes() == latest.read_bytes()
+    assert archive.stat().st_nlink == latest.stat().st_nlink == 1
+    assert not archive.samefile(latest)
     assert archive.stat().st_mode & 0o777 == 0o600
     assert latest.stat().st_mode & 0o777 == 0o600
     second = swift(swift_harness, 'snapshot-save', destination, 'next')

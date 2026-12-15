@@ -41,8 +41,9 @@ enum SnapshotWriter {
             }
         }
         guard fsync(descriptor) == 0 else { throw Failure.io(errno) }
-        // Exclusive archive publication cannot overwrite an earlier export.
-        guard link(temporary.path, archive.path) == 0 else { throw Failure.io(errno) }
+        // Independent inodes let the recovery helper reject foreign hard links.
+        // copyItem is exclusive and can use a copy-on-write clone on APFS.
+        try FileManager.default.copyItem(at: temporary, to: archive)
         do { try commit(temporary.path, latest.path) }
         catch { unlink(archive.path); throw error }
         return archive

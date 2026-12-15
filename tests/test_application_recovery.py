@@ -273,3 +273,31 @@ def test_finalization_failure_reinstates_incomplete_marker(inputs,tmp_path,monke
         else:app.restore(tmp_path/'archive',target)
     assert (target/'INCOMPLETE.json').exists()
     if operation=='restore':assert (target/'home/RECOVERY_INCOMPLETE.json').exists()
+
+
+@pytest.mark.parametrize("variant", ["pair", "other-name", "outside", "third-link", "permissive"])
+def test_legacy_mac_snapshot_pair_is_materialized_only_when_private_and_complete(inputs, tmp_path, variant):
+    _, config, exports, _ = inputs
+    config.write_bytes(plistlib.dumps({"appearance": "dark"}))
+    latest = exports / "latest.json"
+    latest.chmod(0o600)
+    archive_name = "agentnewsbot_1797311499_D7723F14-4DA7-46F7-9237-5DD5C3C63803.json"
+    other = (tmp_path if variant == "outside" else exports) / archive_name
+    if variant == "other-name":
+        other = exports / "any.json"
+    os.link(latest, other)
+    if variant == "third-link":
+        os.link(latest, tmp_path / "third")
+    if variant == "permissive":
+        latest.chmod(0o644)
+    if variant != "pair":
+        with pytest.raises(ValueError):
+            create(inputs, tmp_path, platform="macos")
+        return
+    create(inputs, tmp_path, platform="macos")
+    app.restore(tmp_path / "archive", tmp_path / "restored")
+    for base in ("archive", "restored"):
+        root = tmp_path / base / "exports/snapshots"
+        assert (root / "latest.json").read_bytes() == (root / archive_name).read_bytes() == latest.read_bytes()
+        assert (root / "latest.json").stat().st_nlink == (root / archive_name).stat().st_nlink == 1
+    assert latest.samefile(other)

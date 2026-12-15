@@ -48,7 +48,29 @@ def excluded(name):
     return name == 'bridge.token' or name.startswith('.bridge-token-')
 
 
-def inventory(folder, deadline, *, omit_credentials=False, max_depth=32):
+def legacy_snapshot_pair(folder):
+    """Old native exports used exactly two private names for one inode.
+
+    Only accept the complete pair within the same selected export root.
+    Both copies in the resulting archive must be ordinary, independent files.
+    """
+    latest = folder / 'latest.json'
+    if not os.path.lexists(latest):
+        return {}
+    info = latest.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 2 or info.st_uid != os.getuid()
+            or info.st_mode & 0o077 or info.st_size > 16 * 1024 * 1024):
+        return {}
+    pattern = r'agentnewsbot_[0-9]{1,12}_[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\.json'
+    for i, path in enumerate(folder.iterdir()):
+        if i >= MAX_ENTRIES:
+            raise recovery.RecoveryError('Archive tree exceeds 10000 entries')
+        if re.fullmatch(pattern, path.name) and fingerprint(path.lstat()) == fingerprint(info):
+            return {latest.name: fingerprint(info), path.name: fingerprint(info)}
+    return {}
+
+
+def inventory(folder, deadline, *, omit_credentials=False, max_depth=32, snapshot_pair=None):
     files, directories, omitted = {}, [], []
     def visit(current, depth):
         check_time(deadline)
@@ -65,7 +87,8 @@ def inventory(folder, deadline, *, omit_credentials=False, max_depth=32):
             info = path.lstat()
             if stat.S_ISDIR(info.st_mode):
                 directories.append(rel); visit(path, depth + 1)
-            elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+            elif stat.S_ISREG(info.st_mode) and (info.st_nlink == 1 or (
+                    info.st_nlink == 2 and (snapshot_pair or {}).get(rel) == fingerprint(info))):
                 files[rel] = fingerprint(info)
             else:
                 raise recovery.RecoveryError('Archive inputs must be real directories and unlinked regular files')
@@ -77,13 +100,18 @@ def fingerprint(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def copy_file(source, target, remaining, deadline, expected=None):
+def copy_file(source, target, remaining, deadline, expected=None, *, paired=None):
     check_time(deadline)
-    recovery.regular(source, remaining)
+    if paired is None:
+        recovery.regular(source, remaining)
+    elif fingerprint(source.lstat()) != paired:
+        raise recovery.RecoveryError('Snapshot pair changed during backup')
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, 'rb') as src:
         before = os.fstat(src.fileno())
-        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+        valid_links = (before.st_nlink == 1 if paired is None else
+                       before.st_nlink == 2 and fingerprint(before) == paired)
+        if not stat.S_ISREG(before.st_mode) or not valid_links or before.st_size > remaining:
             raise recovery.RecoveryError('Source is not an unlinked regular file')
         value, size = hashlib.sha256(), 0
         with recovery.private_file(target) as dst:
@@ -146,7 +174,11 @@ def backup(home, target, *, platform, config, exports, writers_stopped=False,
         if not isinstance(label, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', label):
             raise recovery.RecoveryError('Export labels require 1-64 letters, digits, dash or underscore')
         roots[label] = root(folder)
-    source_inventories = {label: inventory(folder, deadline, omit_credentials=True, max_depth=30) for label, folder in roots.items()}
+    pairs = {label: legacy_snapshot_pair(folder) if platform == 'macos' else {}
+             for label, folder in roots.items()}
+    def scan(label):
+        return inventory(roots[label], deadline, omit_credentials=True, max_depth=30, snapshot_pair=pairs[label])
+    source_inventories = {label: scan(label) for label in roots}
     target = destination(target, [home, *roots.values()])
     research = recovery.backup(home, target / 'research', max_bytes=max_bytes, timeout=max(1, deadline-time.monotonic()))
     research.pop('folder')
@@ -165,9 +197,9 @@ def backup(home, target, *, platform, config, exports, writers_stopped=False,
     for label, (items, _, _) in source_inventories.items():
         for rel in sorted(items):
             name = 'exports/' + label + '/' + rel
-            files[name] = copy_file(roots[label] / rel, target / name, remaining, deadline)
+            files[name] = copy_file(roots[label] / rel, target / name, remaining, deadline, paired=pairs[label].get(rel))
             remaining -= files[name]['bytes']
-    if config_before != fingerprint(config.lstat()) or any(inventory(roots[label], deadline, omit_credentials=True, max_depth=30) != inv for label, inv in source_inventories.items()):
+    if config_before != fingerprint(config.lstat()) or any(scan(label) != inv for label, inv in source_inventories.items()):
         raise recovery.RecoveryError('Inputs changed during archive; stop writers and retry into a new folder')
     manifest = dict(format=FORMAT, version=1, platform=platform, created_at=datetime.now(timezone.utc).isoformat(),
                     consistency='Operator stopped writers; per-database snapshots and change-checked file copies, not an atomic filesystem snapshot',
