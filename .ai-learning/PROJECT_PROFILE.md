@@ -1,0 +1,34 @@
+# Project profile
+
+- **Product:** WireShadows 1.5.0, a native Mac news reader and research workstation. It continues Agent News Bot 1.4.0. See [README](../README.md).
+- **Platform:** Apple Silicon only (`arm64-apple-macos14.0`), macOS 14 minimum. `build.sh` rejects every other architecture.
+- **Stack:** about 11.6k lines of SwiftUI/AppKit in `Sources/` plus a libcurl feed transport in `Sources/Native/FeedTransfer.c`. Local SQLite through the C API. There is no Xcode project or SwiftPM package; `build.sh` calls `swiftc` directly.
+- **Python:** 3.10+ recovery helpers in `tools/recovery/`, bundled into the app. The test-only historical reference implementation lives in `tests/reference/agent_newsbot`.
+- **License:** MIT. Third-party notices are in `Resources/vendor/`.
+- **Remote:** ShadowfetchStudio/WireShadows, branch `main`. Pushing, tagging and releasing need the owner's go-ahead.
+
+## Build and test
+
+Build into a scratch folder so the owner's `build/` is left alone:
+
+```sh
+WIRE_BUILD_ROOT=/path/to/scratch ./build.sh --arch arm64
+```
+
+Run the full suite with isolated homes. This matches the CI invocation in `.github/workflows/ci.yml`:
+
+```sh
+python3 -m venv /scratch/venv
+/scratch/venv/bin/python -m pip install --require-hashes -r tests/reference/requirements.lock pytest
+mkdir -p /scratch/tmp   # TMPDIR must exist, or swiftc/clang fail and ~200 tests error
+WIRESHADOWS_HOME=/scratch/home/native AGENT_NEWSBOT_HOME=/scratch/home/reference \
+WIRE_TEST_RESOURCES=/scratch/WireShadows.app/Contents/Resources \
+WIRE_LEGACY_TEST=1 WIRE_LOAD_TEST=1 TMPDIR=/scratch/tmp \
+/scratch/venv/bin/python -m pytest -q tests/ -p no:cacheprovider --basetemp=/scratch/pytest
+```
+
+- **Swift harness:** pytest compiles all of `Sources/` except `App.swift`, together with `tests/IntegrationHarness.swift` and `tests/*Workflow.swift`, once per session. See `compile_native` in `tests/test_worldmonitor.py`.
+- **C tests:** `tests/FeedTransferTests.c` is compiled and run by `tests/test_custom_feeds.py`.
+- **Dependencies:** none beyond the hashed lock file and pytest.
+
+More detail: [CONTRIBUTING](../CONTRIBUTING.md), [VALIDATION](../docs/VALIDATION.md).
