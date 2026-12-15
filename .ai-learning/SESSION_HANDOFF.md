@@ -1,5 +1,9 @@
 # Session handoff
 
+## December 15, 2026 · 1.7.1 local build 9
+
+See [engineering review](../docs/ENGINEERING_1_7_1.md) and [workspace scorecard](PRODUCT_EXCELLENCE_1_7_1.md). Tested code 1e4a854. Keep redirected public requests separate from custom feeds and credentialed traffic. Review in Timeline keeps acknowledgment explicit. Validate real redirect compatibility, multiple pending revisions, live keyboard navigation and VoiceOver next. No release or live installation.
+
 ## 2026-12-15 · WireShadows 1.7.0 local candidate, build 8
 
 [Engineering review](../docs/ENGINEERING_1_7.md) covers baseline 0220b5a and tested source e5b65e9. Keep the page cursor, selected ID and displayed rows consistent on error. A filtered-out ID needs an ordinal fallback. Keyboard transitions use delayed read semantics while passive pagination does not. Keep SQLite cancellation restricted to reads after migration. The red-ring ICNS is the shipping icon. Preserve the original PNG for future artwork. No live install or publication.

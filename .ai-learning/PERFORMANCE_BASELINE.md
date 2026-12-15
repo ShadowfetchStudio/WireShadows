@@ -1,5 +1,9 @@
 # Performance baseline
 
+## 1.7.1 transport and launch
+
+[Methods, samples and limits](../docs/ENGINEERING_1_7_1.md). Median elapsed time for a loopback 2 MiB request fell from 54.83 to 15.19 ms. Gzip fell from 54.73 to 15.29 ms. Separate new installation paths from subsequent launches. The small startup differences do not establish a gain.
+
 ## 1.7.0 candidate
 
 [Paired measurements and reproduction](../docs/ENGINEERING_1_7.md#performance) · 160 reads per version per query. Latest median 14.45 → 5.50 ms. Reusing the URL validation set helped full pages. Rare and absent searches need separate profiling. Avoid assuming more indexes would help or treating peak RSS as a leak measurement.

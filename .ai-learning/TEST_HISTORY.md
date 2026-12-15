@@ -1,5 +1,7 @@
 # Test history
 
+December 15, 2026 · 1e4a854 · 537 passed, zero skipped, 141.24 s including legacy and load. Eight additional package and installer checks passed. Rendered 38 views. See [scope](../docs/ENGINEERING_1_7_1.md).
+
 December 15, 2026 · 1.7.0 candidate e5b65e9 · 536 passed, zero skips, 125.08 s. Baseline 531 passed, one skip. Seven standalone checks passed on the extracted app. See [scope and release limits](../docs/ENGINEERING_1_7.md#acceptance-record-and-open-gates).
 
 | Date | Commit | Command | Result |

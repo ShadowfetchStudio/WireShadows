@@ -1,5 +1,11 @@
 # Learnings
 
+## 1.7.1
+
+- Enforce the limit on decoded chunks. Test exactly the cap and one byte over. Reject stale redirect headers when a new response begins.
+- Review all updates must clear hidden restrictions. Keep navigation, reading, acknowledgment and notification state separate.
+- Match first-use conditions and alternate versions. Concurrent compiles distorted initial model timings. Repeated process launches do not measure time to the first readable article.
+
 - **`TMPDIR` must exist** before running pytest. If it does not, `swiftc` and `clang` fail inside the session fixture and about 200 tests error with `FileExistsError` on `swift-native`. That error is a symptom, not a product bug.
 - **Python version:** this Mac has no `python3.12`. Homebrew Python 3.15.1 installs the locked requirements and passes the suite. CI uses 3.12.
 - **`build/WireShadows.app` may already exist** from the owner or another agent. `test_bundled_macos_helpers_run_standalone_if_built` reads it (it only runs `--help`). Build your own copy into `WIRE_BUILD_ROOT` and point `WIRE_TEST_RESOURCES` at it.

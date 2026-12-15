@@ -20,7 +20,7 @@ New to WireShadows? Click **Start Reading** on first launch and Today starts che
 
 [Download the latest release](https://github.com/ShadowfetchStudio/WireShadows/releases/latest). It requires an Apple Silicon Mac with macOS 14 or later.
 
-Downloaded builds are not yet notarized by Apple, so macOS blocks the first launch. Unzip, move WireShadows.app to Applications and open it. When macOS says it can't verify the app, click Done, then open System Settings → Privacy & Security and click Open Anyway next to WireShadows. After that it opens normally. Check the download first with `shasum -a 256 WireShadows-<version>-macos-arm64-<signing>.zip` against SHA256SUMS on the release page. Building from source skips this step.
+This local candidate is ad-hoc signed and unnotarized. macOS may decline to open a downloaded copy. Verify the archive against a trusted checksum list and follow the [Mac installation guide](docs/MAC_INSTALL.md). You can also build from trusted source.
 
 ### Build from source
 

@@ -1,5 +1,9 @@
 # WireShadows validation
 
+## 1.7.1 local candidate
+
+See the [build 9 engineering review](ENGINEERING_1_7_1.md) for measured results, local install checks, network compatibility limits and open distribution gates.
+
 ## 1.7.0 local candidate
 
 The [engineering review](ENGINEERING_1_7.md) records tests, paired measurements, clean installation, update checks and open release gates. The local package is ad-hoc signed and unnotarized.
