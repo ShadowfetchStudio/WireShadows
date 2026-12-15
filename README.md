@@ -1,4 +1,4 @@
-<img src="Resources/AppIcon-1024.png" width="112" alt="WireShadows app icon">
+<img src="docs/images/icon.png" width="112" alt="WireShadows app icon">
 
 # WireShadows
 
@@ -10,9 +10,11 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ![The Today list and article reader with an attributed excerpt, reading controls, timeline and research tools](docs/images/reader.png)
 
+**1.7.0 local candidate** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md)
+
 ## Start reading
 
-New to WireShadows? Click **Start Reading** on first launch and your Today list fills in within moments. If you have a WireShadows or Agent News Bot backup, choose **Import Backup…** instead. WireShadows uses its own library and never imports in place. See [moving your research](docs/APPLICATION_RECOVERY.md).
+New to WireShadows? Click **Start Reading** on first launch and Today starts checking enabled sources when automatic refresh is on. If you have a WireShadows or Agent News Bot backup, choose **Import Backup…** instead. WireShadows uses its own library and never imports in place. See [moving your research](docs/APPLICATION_RECOVERY.md).
 
 ### First launch
 
@@ -31,7 +33,7 @@ open build/WireShadows.app
 
 The local build is ad-hoc signed. It stays under `build/` unless you explicitly install it.
 
-To build, sign and install in one step, run `scripts/install.sh`. It signs with your Apple Development identity when one is in the keychain (otherwise ad hoc), verifies the signature, and replaces `/Applications/WireShadows.app` in place so the Dock icon keeps working. It refuses to replace a running copy unless you pass `--force`, and it never touches your library. Set `INSTALL_DIR` to install somewhere else. Reading, searching and editing work without Python. The backup and maintenance helpers require Python 3.10+ with SQLite. See [installation and verification](docs/MAC_INSTALL.md) and [validation notes](docs/VALIDATION.md).
+To build, sign and install in one step, run `scripts/install.sh`. It signs with a matching Apple Development identity for team MJ53Q33F9P when available (otherwise ad hoc), verifies the signature, and replaces `/Applications/WireShadows.app` in place so the Dock icon keeps working. It refuses to replace a running copy unless you pass `--force`, and it never touches your library. Set `INSTALL_DIR` to install somewhere else. Reading, searching and editing work without Python. The backup and maintenance helpers require Python 3.10+ with SQLite. See [installation and verification](docs/MAC_INSTALL.md) and [validation notes](docs/VALIDATION.md).
 
 Press **⌘/** or choose **Help → WireShadows Help** to search the offline guide. Help is also available before you create a library.
 
@@ -83,7 +85,11 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | Copy X draft · Review Hermes handoff when enabled | ⇧⌘C · ⇧⌘H |
 | Settings · Reopen the reader | ⌘, · ⌘N |
 
-J, K and Space work in the reader window and never interrupt typing in a search field or form.
+J and K cross page boundaries. Reader shortcuts yield to text fields and sheets. In the story editor, ⌘S saves changes to the current draft and notes.
+
+Control-click a story and choose **Find Stories from This Publisher** to start a new search across retained coverage. This replaces the current search. The source filter matches part of a publisher name, including contributing reports. **Clear** beside the filter summary keeps your text, scope and quick filters. If nothing matches, **Keep Only Text** searches the retained library again with default filters.
+
+Open **Timeline** to see the newest retained change expanded. Compare earlier and updated excerpts there. A gap means the previous revision is unavailable.
 
 ## Work with a story
 
@@ -101,6 +107,6 @@ J, K and Space work in the reader window and never interrupt typing in a search 
 
 ## Development
 
-WireShadows 1.6.1 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
+WireShadows 1.7.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

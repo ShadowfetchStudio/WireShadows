@@ -23,12 +23,29 @@ done
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 TARGET="$INSTALL_DIR/$APP_NAME.app"
-STAGING="$INSTALL_DIR/.$APP_NAME.app.installing"
+LOCK="$INSTALL_DIR/.$APP_NAME.app.installing"
 PREVIOUS="$INSTALL_DIR/$APP_NAME.app.previous"
 
 [[ -d "$INSTALL_DIR" ]] || { echo "Install folder does not exist: $INSTALL_DIR" >&2; exit 1; }
 
+check_target() {
+  if [[ -L "$TARGET" || -e "$PREVIOUS" || -L "$PREVIOUS" ]]; then
+    echo "Check the destination and any previous installation before continuing." >&2
+    exit 1
+  fi
+  if [[ -e "$TARGET" ]]; then
+    local identifier
+    identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$TARGET/Contents/Info.plist" 2>/dev/null || true)"
+    if [[ "$identifier" != "ai.shadowfetch.wireshadows" || ! -x "$TARGET/Contents/MacOS/$APP_NAME" ]]; then
+      echo "Refusing to replace an unrecognized app at $TARGET." >&2
+      exit 1
+    fi
+  fi
+  check_running
+}
+
 # Refuse to replace a copy that is running from the destination.
+check_running() {
 if [[ -d "$TARGET" ]] && pgrep -f "$TARGET/Contents/MacOS/$APP_NAME" >/dev/null 2>&1; then
   if [[ "$FORCE" != 1 ]]; then
     echo "$APP_NAME is running from $TARGET. Quit it first, or run again with --force." >&2
@@ -36,6 +53,8 @@ if [[ -d "$TARGET" ]] && pgrep -f "$TARGET/Contents/MacOS/$APP_NAME" >/dev/null 
   fi
   echo "Warning: replacing a running copy (--force). Relaunch $APP_NAME afterwards." >&2
 fi
+}
+check_target
 
 # Pick a signing identity: a valid Apple Development certificate whose
 # organizational unit is our team, else ad hoc.
@@ -67,23 +86,34 @@ BUILT="$BUILD_ROOT/$APP_NAME.app"
 codesign --verify --deep --strict "$BUILT"
 echo "==> Signature verified"
 
-# Copy next to the destination, then swap with renames in the same folder.
-rm -rf "$STAGING"
+# Only clean up a directory created by this invocation. An interrupted
+# installation can contain a user's previous copy, so never reuse its paths.
+mkdir -m 700 "$LOCK" || { echo "Inspect the existing install location at $LOCK." >&2; exit 1; }
+STAGING="$LOCK/$APP_NAME.app"
+cleanup() {
+  if [[ -e "$PREVIOUS" || -L "$PREVIOUS" ]]; then
+    echo "Installation interrupted. Inspect $PREVIOUS and $LOCK." >&2
+    return
+  fi
+  rm -rf "$STAGING"
+  rmdir "$LOCK"
+}
+trap cleanup EXIT
 ditto "$BUILT" "$STAGING"
 codesign --verify --deep --strict "$STAGING"
-
-if [[ -e "$PREVIOUS" ]]; then
-  echo "A previous copy is still at $PREVIOUS from an interrupted install. Move it away and try again." >&2
+check_target
+updating=0
+if [[ -e "$TARGET" ]]; then
+  mv "$TARGET" "$PREVIOUS"
+  updating=1
+fi
+if ! mv "$STAGING" "$TARGET" || ! codesign --verify --deep --strict "$TARGET"; then
+  if [[ ! -e "$STAGING" && -e "$TARGET" ]]; then mv "$TARGET" "$STAGING"; fi
+  if [[ "$updating" == 1 && ! -e "$TARGET" ]]; then mv "$PREVIOUS" "$TARGET"; fi
+  echo "Could not install the verified app." >&2
   exit 1
 fi
-if [[ -e "$TARGET" ]]; then mv "$TARGET" "$PREVIOUS"; fi
-if ! mv "$STAGING" "$TARGET"; then
-  echo "Install failed; restoring the previous copy." >&2
-  [[ -e "$PREVIOUS" ]] && mv "$PREVIOUS" "$TARGET"
-  exit 1
-fi
-codesign --verify --deep --strict "$TARGET"
-if [[ -e "$PREVIOUS" ]]; then rm -rf "$PREVIOUS"; fi
+if [[ "$updating" == 1 ]]; then rm -rf "$PREVIOUS"; fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$TARGET/Contents/Info.plist")"
 echo "Installed $APP_NAME $VERSION at $TARGET"

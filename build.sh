@@ -54,21 +54,7 @@ cd "$PROJECT_DIR"
 mkdir -p "$BUILD" "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 echo "==> Icon"
-cp "$RES/AppIcon-1024.png" "$BUILD/icon-1024.png"
-ICONSET="$BUILD/AppIcon.iconset"
-mkdir -p "$ICONSET"
-PNG="$BUILD/icon-1024.png"
-sips -z 16 16 "$PNG" --out "$ICONSET/icon_16x16.png" >/dev/null
-sips -z 32 32 "$PNG" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-sips -z 32 32 "$PNG" --out "$ICONSET/icon_32x32.png" >/dev/null
-sips -z 64 64 "$PNG" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
-sips -z 128 128 "$PNG" --out "$ICONSET/icon_128x128.png" >/dev/null
-sips -z 256 256 "$PNG" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-sips -z 256 256 "$PNG" --out "$ICONSET/icon_256x256.png" >/dev/null
-sips -z 512 512 "$PNG" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-sips -z 512 512 "$PNG" --out "$ICONSET/icon_512x512.png" >/dev/null
-cp "$PNG" "$ICONSET/icon_512x512@2x.png"
-iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
+cp "$RES/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
 cp "$PROJECT_DIR/Resources/vendor/twitter-text.js" "$APP_DIR/Contents/Resources/"
 cp "$PROJECT_DIR/Resources/vendor/"*-LICENSE.txt "$APP_DIR/Contents/Resources/"
@@ -109,8 +95,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundleExecutable</key><string>$BIN_NAME</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.6.1</string>
-    <key>CFBundleVersion</key><string>7</string>
+    <key>CFBundleShortVersionString</key><string>1.7.0</string>
+    <key>CFBundleVersion</key><string>8</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Shadowfetch. MIT License.</string>
     <key>LSRequiresNativeExecution</key><true/>

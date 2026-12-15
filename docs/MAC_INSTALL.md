@@ -38,6 +38,8 @@ open build/WireShadows.app
 
 `./build.sh --install` copies a new build into `/Applications` only if the destination is absent. A build without that flag never installs. Prior local build products are kept under hidden staging folders in `build/`. `--sign` accepts a signing identity when available. Signing by itself does not notarize a build.
 
+For an in-place update, quit WireShadows and run `scripts/install.sh`. Set `INSTALL_DIR` to an existing folder for a separate installation. Use a fresh `BUILD_ROOT` on an external volume for limited disk space. The script verifies a staged app, temporarily moves the recognized old app aside and removes it only after verification succeeds. It leaves research data alone. If interrupted, inspect `.WireShadows.app.installing` and `WireShadows.app.previous` at the destination. Preserve those paths until you have verified which copy works. The script refuses to reuse them.
+
 Regular reading, searching, drafting, following and the local bridge run without a Python interpreter. Backup, import and retention need Python 3.10+ with SQLite JSON support. The native assistant checks Homebrew, `/usr/local/bin` and the system interpreter.
 
 ## Your files

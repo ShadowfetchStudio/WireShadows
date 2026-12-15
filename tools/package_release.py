@@ -73,10 +73,12 @@ def verify_bundle(app, commit):
     loads = run("otool", "-l", root / "MacOS/WireShadows")
     if re.findall(r"^\s*minos\s+(\S+)", loads, re.M) != ["14.0"]:
         raise ValueError("unexpected Mach-O deployment target")
-    for name in RESOURCES - {"AppIcon.icns", "BuildInfo.json"}:
+    for name in RESOURCES - {"BuildInfo.json"}:
         source = ROOT / "docs" / name
         if name == "PRIVACY.md":
             source = ROOT / name
+        elif name == "AppIcon.icns":
+            source = ROOT / "Resources" / name
         elif name == "LICENSE.txt":
             source = ROOT / "LICENSE"
         elif name == "SKILL.md":
@@ -181,7 +183,11 @@ def main():
             if digest(check / name) != digest(temp / name):
                 raise ValueError("extracted file differs from verified build")
     source_archive(out, info)
-    shutil.copyfile(ROOT / "Resources/AppIcon-1024.png", out / "WireShadows-icon.png")
+    with tempfile.TemporaryDirectory() as temp:
+        icons = Path(temp) / "AppIcon.iconset"
+        subprocess.run(["iconutil", "-c", "iconset", APP / "Contents/Resources/AppIcon.icns",
+                        "-o", icons], check=True)
+        shutil.copyfile(icons / "icon_512x512@2x.png", out / "WireShadows-icon.png")
     (out / "RELEASE-INFO.json").write_text(manifest)
     assets = sorted(p for p in out.iterdir() if p.is_file() and p != marker)
     (out / "SHA256SUMS").write_text("".join(f"{digest(p)}  {p.name}\n" for p in assets))

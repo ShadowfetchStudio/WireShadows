@@ -1,5 +1,15 @@
 # Changes
 
+## WireShadows 1.7.0 (build 8, local candidate)
+
+- Keep reading across pages with J and K. Marking a story read in Unread keeps you near the same row. Retry a failed page without losing the current page.
+- Find related reports from a publisher in the story menu. See active advanced filters above results and clear them without starting over. Timeline shows changed fields and opens the newest entry first.
+- Save edits with ⌘S. Editing pauses during a save, and draft generation waits for unsaved changes. Research Library offers a retry after read errors.
+- Reuse URL validation data and cancel obsolete journal reads. Reject mismatched story IDs before displaying results.
+- Keep the red-ring family icon through builds and packaging. The installer checks existing app identity and restores the previous app if final verification fails.
+
+Quit the app before upgrading. This version adds no journal migration or dependency. See [Mac installation](docs/MAC_INSTALL.md) for verification and interrupted installs. This candidate has not been notarized or published.
+
 ## WireShadows 1.6.1 (2026-12-15)
 
 - Choose a typeface, text size and compact list from Reading Options in the toolbar. Existing libraries keep their text size and start with serif text and excerpts.

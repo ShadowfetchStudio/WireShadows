@@ -1,5 +1,6 @@
 """Regression tests for macOS native v1.3.0 hardening and workflow upgrades."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_macos_skill_and_version_parity():
     mac_version = re.search(r'static let appVersion = "([^"]+)"', (ROOT / "Sources/APIContract.swift").read_text())[1]
-    assert mac_version == "1.6.1"
+    assert mac_version == "1.7.0"
     assert f"<string>{mac_version}</string>" in (ROOT / "build.sh").read_text()
     skill = (ROOT / "skills/wireshadows/SKILL.md").read_text()
     assert f"version: {mac_version}" in skill
@@ -48,7 +49,9 @@ def test_macos_security_and_ux_invariants():
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS app bundle check")
 def test_bundled_macos_helpers_run_standalone_if_built(tmp_path):
-    resources = ROOT / "build/WireShadows.app/Contents/Resources"
+    resources = Path(os.environ.get("WIRE_TEST_RESOURCES", ROOT / "build/WireShadows.app/Contents/Resources"))
+    if "WIRE_TEST_RESOURCES" in os.environ:
+        assert resources.is_dir(), "explicit resource directory missing"
     if not resources.is_dir():
         pytest.skip("build/WireShadows.app not built")
     assert (resources / "SKILL.md").is_file()

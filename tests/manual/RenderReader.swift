@@ -30,7 +30,7 @@ struct RenderReader {
             let firstLaunch = LaunchSession()
             firstLaunch.check()
             guard firstLaunch.engine == nil, !firstLaunch.legacyFound,
-                  let icon = NSImage(contentsOfFile: "Resources/AppIcon-1024.png") else { throw Failure.profile }
+                  let icon = NSImage(contentsOfFile: "Resources/AppIcon.icns") else { throw Failure.profile }
             NSApp.applicationIconImage = icon
             for mode in [AppearanceMode.light, .dark] {
                 NSApp.appearance = mode.nsAppearance
@@ -45,7 +45,7 @@ struct RenderReader {
             let firstLaunch = LaunchSession()
             firstLaunch.check()
             guard firstLaunch.engine == nil, firstLaunch.legacyFound,
-                  let icon = NSImage(contentsOfFile: "Resources/AppIcon-1024.png") else { throw Failure.profile }
+                  let icon = NSImage(contentsOfFile: "Resources/AppIcon.icns") else { throw Failure.profile }
             NSApp.applicationIconImage = icon
             NSApp.appearance = NSAppearance(named: .aqua)
             try await draw(LaunchView(session: firstLaunch), "welcome", 920, 620)
@@ -165,6 +165,10 @@ struct RenderReader {
         reader.navigate(.search)
         reader.filters.text = "research"
         try await draw(ReaderListView(reader: reader, engine: engine), "search", 378, 720)
+        reader.findPublisher("Meridian Review")
+        try await draw(ReaderListView(reader: reader, engine: engine), "publisher", 305, 680)
+        reader.filters.text = "nothing-matches"
+        try await draw(ReaderListView(reader: reader, engine: engine), "filtered-empty", 305, 680)
     }
 
     static func draw<V: View>(_ content: V, _ name: String, _ width: CGFloat, _ height: CGFloat) async throws {
