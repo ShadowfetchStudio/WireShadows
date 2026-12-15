@@ -1,0 +1,293 @@
+import Foundation
+import AppKit
+import Combine
+
+enum ReaderSection: Hashable {
+    case today, following, saved, search, desk(Desk)
+
+    var title: String {
+        switch self {
+        case .today: return "Today"
+        case .following: return "Following"
+        case .saved: return "Saved"
+        case .search: return "Search"
+        case .desk(let desk): return desk.title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .today: return "newspaper"
+        case .following: return "star"
+        case .saved: return "bookmark"
+        case .search: return "magnifyingglass"
+        case .desk(let desk): return desk.systemImage
+        }
+    }
+
+    var desk: Desk? { if case .desk(let value) = self { return value }; return nil }
+    var current: Bool { self == .today || desk != nil }
+}
+
+enum ReaderPanel: Identifiable {
+    case library, alerts, operations, sources, editor(String), repair(String), reply
+    var id: String {
+        switch self {
+        case .library: return "library"
+        case .alerts: return "alerts"
+        case .operations: return "operations"
+        case .sources: return "sources"
+        case .editor(let sid): return "editor-" + sid
+        case .repair(let sid): return "repair-" + sid
+        case .reply: return "reply"
+        }
+    }
+}
+
+struct ReaderFilters: Equatable {
+    enum Range: String, CaseIterable, Identifiable {
+        case all = "Any time", day = "Last 24 hours", week = "Last 7 days", month = "Last 30 days", custom = "Date range"
+        var id: String { rawValue }
+    }
+    var text = ""
+    var source = ""
+    var desk: Desk?
+    var range: Range = .all
+    var start = Calendar.current.startOfDay(for: Date())
+    var end = Calendar.current.startOfDay(for: Date())
+    var unread = false
+    var saved = false
+    var following = false
+    var onlyUpdates = false
+    var currentOnly = false
+    var includeMuted = false
+
+    var active: Bool {
+        !text.isEmpty || !source.isEmpty || desk != nil || range != .all || unread || saved || following
+            || onlyUpdates || currentOnly || includeMuted
+    }
+
+    func query(section: ReaderSection, sort: ReaderSort, cursor: ReaderCursor?, ids: Set<String>?,
+               now: Date) -> ReaderQuery {
+        var q = ReaderQuery()
+        q.text = text
+        q.source = source
+        q.desk = section.desk ?? desk
+        q.unread = unread
+        q.saved = saved || section == .saved
+        q.following = following || section == .following
+        q.updatesOnly = onlyUpdates
+        q.includeMuted = includeMuted || section == .saved || section == .following
+        q.sort = sort
+        q.currentIDs = ids
+        q.cursor = cursor
+        switch range {
+        case .day: q.since = now.addingTimeInterval(-86400)
+        case .week: q.since = now.addingTimeInterval(-7 * 86400)
+        case .month: q.since = now.addingTimeInterval(-30 * 86400)
+        case .custom:
+            q.since = Calendar.current.startOfDay(for: start)
+            q.until = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: end))
+        case .all: break
+        }
+        return q
+    }
+}
+
+struct ReaderHandoff: Identifiable {
+    let id = UUID()
+    let story: ReaderItem
+    let agent: AgentKind
+    var name: String { agent == .hermes ? "Hermes" : "OpenClaw" }
+}
+
+@MainActor
+final class ReaderModel: ObservableObject {
+    let engine: NewsEngine
+    @Published private(set) var section: ReaderSection = .today
+    @Published var filters = ReaderFilters() {
+        didSet {
+            guard filters != oldValue else { return }
+            resetPaging()
+            reload(debounce: oldValue.text != filters.text || oldValue.source != filters.source)
+        }
+    }
+    @Published private(set) var items: [ReaderItem] = []
+    @Published private(set) var selection: String?
+    @Published private(set) var counts = ReaderCounts()
+    @Published private(set) var loading = false
+    @Published private(set) var writing = false
+    @Published private(set) var next: ReaderCursor?
+    @Published private(set) var page = 1
+    @Published var message = ""
+    @Published var problem = ""
+    @Published var panel: ReaderPanel?
+    @Published var handoff: ReaderHandoff?
+    @Published var focusSearch = 0
+    private var cursors: [ReaderCursor] = []
+    private var remembered: [ReaderSection: String] = [:]
+    private var anchor = Date()
+    private var loadTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
+    private var markTask: Task<Void, Never>?
+    private var request = 0
+
+    var selected: ReaderItem? { items.first { $0.id == selection } }
+    var current: Bool { section.current || (section == .search && filters.currentOnly) }
+
+    init(engine: NewsEngine) { self.engine = engine }
+
+    func navigate(_ value: ReaderSection) {
+        if value == .search { focusSearch &+= 1 }
+        guard section != value else { return }
+        if let selection { remembered[section] = selection }
+        markTask?.cancel()
+        section = value
+        selection = remembered[value]
+        items = []
+        filters = ReaderFilters()
+        resetPaging()
+        reload()
+    }
+
+    func resetPaging() {
+        page = 1
+        cursors.removeAll()
+        next = nil
+        anchor = Date()
+    }
+
+    func changePage(forward: Bool) {
+        guard !loading else { return }
+        if forward, let next { cursors.append(next) }
+        else if !forward, !cursors.isEmpty { cursors.removeLast() }
+        else { return }
+        markTask?.cancel()
+        page = cursors.count + 1
+        selection = nil
+        reload()
+    }
+
+    func showUpdates() {
+        navigate(.following)
+        filters.onlyUpdates = true
+    }
+
+    func reload(debounce: Bool = false) {
+        loadTask?.cancel()
+        request &+= 1
+        let token = request
+        guard !engine.isRestoring else { return }
+        let ids: Set<String>?
+        if current {
+            if let desk = section.desk ?? filters.desk { ids = engine.displayIDs[desk, default: []] }
+            else { ids = engine.currentIDs }
+        } else { ids = nil }
+        let query = filters.query(section: section, sort: engine.settings.readerSort, cursor: cursors.last,
+                                  ids: ids, now: anchor)
+        let journal = engine.stories
+        loading = true
+        problem = ""
+        loadTask = Task { [weak self] in
+            do {
+                if debounce { try await Task.sleep(for: .milliseconds(220)) }
+                try Task.checkCancellation()
+                let worker = Task.detached(priority: .userInitiated) {
+                    let result = try journal.readerPage(query)
+                    try Task.checkCancellation()
+                    return (result, try journal.readerCounts())
+                }
+                let (result, totals) = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: { worker.cancel() }
+                guard let self, !Task.isCancelled, self.request == token else { return }
+                self.loading = false
+                if result.items.isEmpty, !self.cursors.isEmpty {
+                    self.changePage(forward: false)
+                    return
+                }
+                self.items = result.items
+                self.counts = totals
+                self.next = result.next
+                if !self.items.contains(where: { $0.id == self.selection }) { self.selection = self.items.first?.id }
+            } catch is CancellationError { return }
+            catch {
+                guard let self, self.request == token else { return }
+                self.loading = false
+                self.problem = "Couldn’t load the library. Check Operations, then retry."
+            }
+        }
+    }
+
+    func select(_ id: String?) {
+        guard let id, let item = items.first(where: { $0.id == id }) else { return }
+        markTask?.cancel()
+        selection = id
+        guard engine.settings.markOnSelection, item.unread, !filters.unread else { return }
+        markTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+            guard let self, self.selection == id, self.selected?.revision == item.revision,
+                  self.engine.settings.markOnSelection, self.selected?.unread == true else { return }
+            self.change(item, .read(true))
+        }
+    }
+
+    private func write(_ operation: @escaping @Sendable (StoryStore) throws -> Void) {
+        guard !writing else { return }
+        markTask?.cancel()
+        writing = true
+        let store = engine.stories
+        Task {
+            do { try await Task.detached(priority: .userInitiated) { try operation(store) }.value }
+            catch LibraryFailure.conflict(let detail) { toast(detail) }
+            catch { toast("This change couldn’t be saved. Check storage in Operations.") }
+            writing = false
+            reload()
+        }
+    }
+
+    func change(_ item: ReaderItem, _ action: ReaderChange) {
+        write { db in try db.changeReader(item.id, revision: item.revision, action) }
+    }
+
+    func bookmark(_ item: ReaderItem) {
+        write { db in
+            _ = try db.saveEditorial(item.id, change: [
+                "expected_revision": item.revision, "expected_editorial_version": item.editorialVersion,
+                "bookmarked": !item.saved
+            ])
+        }
+    }
+
+    func copyLink(_ item: ReaderItem) {
+        guard let url = item.link else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        toast("Link copied")
+    }
+
+    func canSend(_ agent: AgentKind, item: ReaderItem) -> Bool {
+        engine.settings.agentsEnabled && item.safeLinks && !engine.agentTestRunning &&
+        (agent == .hermes ? engine.hermes.canSend : engine.openclaw.canSend)
+    }
+
+    func send(_ choice: ReaderHandoff) {
+        guard canSend(choice.agent, item: choice.story) else { return }
+        Task {
+            engine.lastAgentReply = ""
+            if choice.agent == .hermes { await engine.sendToHermes([choice.story.article]) }
+            else { await engine.sendToOpenClaw([choice.story.article]) }
+            if !engine.lastAgentReply.isEmpty { panel = .reply }
+            else { toast(engine.status) }
+        }
+    }
+
+    func toast(_ text: String) {
+        message = text
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            self?.message = ""
+        }
+    }
+}

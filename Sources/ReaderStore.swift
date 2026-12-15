@@ -51,6 +51,7 @@ struct ReaderReport: Identifiable, Sendable {
     let url: String
     let published: Date?
     let provider: String
+    let location: String?
     let observations: [Observation]
 
     init(index: Int, row: [String: Any]) {
@@ -61,6 +62,7 @@ struct ReaderReport: Identifiable, Sendable {
         url = row["url"] as? String ?? ""
         published = DateStamp.parse(row["published"] as? String)
         provider = row["selected_provider"] as? String ?? ""
+        location = (row["metadata"] as? [String: Any])?["locationName"] as? String
         let providers = row["observations"] as? [String: [String: Any]] ?? [:]
         observations = providers.keys.sorted().compactMap { name in
             guard let value = providers[name] else { return nil }
@@ -126,7 +128,9 @@ struct ReaderItem: Identifiable, Sendable {
         changedAt = DateStamp.parse(story["updated_at"] as? String)
         change = story["change"] as? String ?? ""
         grouping = story["grouping_policy"] as? String ?? "legacy-title-overlap"
-        note = story["review_note"] as? String ?? ""
+        let review = story["review_note"] as? String ?? ""
+        note = review.isEmpty && story["disagreement"] as? Bool == true
+            ? "Reports differ. Check the source observations before use." : review
         reportCount = max(1, (story["sources"] as? [Any])?.count ?? 0)
         safeLinks = (try? ArticleURL.requireSafeStory(story)) != nil
     }

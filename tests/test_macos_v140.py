@@ -22,7 +22,9 @@ def test_macos_v140_adaptive_apple_theme_and_appearance():
 
 def test_macos_v140_performance_caches_and_concurrency():
     engine = (ROOT / "Sources/Engine.swift").read_text()
-    assert "@Published private(set) var filtered: [Article]" in engine
+    assert "private(set) var displayIDs: [Desk: Set<String>]" in engine
+    assert "private(set) var currentIDs: Set<String>" in engine
+    assert "deskCounts = ids.mapValues" in engine
     assert "@Published private(set) var deskCounts: [Desk: Int]" in engine
     assert "async let agentsRefresh: Void = refreshAgents()" in engine
     assert "async let wmTask = WorldMonitorClient.fetch(" in engine
@@ -38,9 +40,16 @@ def test_macos_v140_performance_caches_and_concurrency():
 def test_macos_v140_workflow_and_tabbed_settings():
     content = (ROOT / "Sources/ContentView.swift").read_text()
     assert "engine.deskCounts[desk, default: 0]" in content
-    assert "if engine.isFetching && !engine.filtered.isEmpty" in content
-    assert '@FocusState private var searchFocused: Bool' in content
-    assert '.keyboardShortcut("f", modifiers: [.command])' in content
+    listing = (ROOT / "Sources/ReaderListView.swift").read_text()
+    assert "if reader.items.isEmpty" in listing
+    assert "if engine.isFetching || engine.isRestoring || reader.loading" in listing
+    assert '@FocusState private var searchFocused: Bool' in listing
+    assert '.focused($searchFocused)' in listing
+    reader = (ROOT / "Sources/ReaderModel.swift").read_text()
+    assert "try journal.readerPage(query)" in reader
+    assert "self.request == token" in reader
+    app = (ROOT / "Sources/App.swift").read_text()
+    assert '.keyboardShortcut("f", modifiers: .command)' in app
 
     settings_view = (ROOT / "Sources/SettingsView.swift").read_text()
     assert "TabView {" in settings_view

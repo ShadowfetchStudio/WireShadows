@@ -13,6 +13,8 @@ private struct AlertMatch: Identifiable {
 
 struct AlertsView: View {
     let store: StoryStore
+    var followedUpdates = 0
+    var viewUpdates: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var subscriptions: [AlertSubscription] = []
     @State private var matches: [AlertMatch] = []
@@ -35,7 +37,10 @@ struct AlertsView: View {
                 Button("Reload") { refresh += 1 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text("Local notifications for new matching revisions. Repeated matches for a story share one inbox item. Reading is not approval; use Research library → Review queue for changed approved drafts.")
+            if followedUpdates > 0, let viewUpdates {
+                Button("View \(followedUpdates) updates to followed stories", action: viewUpdates)
+            }
+            Text("Repeated matches for one story share an inbox item. Marking an alert seen leaves reading status and editorial approvals unchanged.")
                 .font(.caption).foregroundStyle(.secondary)
             if !message.isEmpty { Text(message).foregroundStyle(Theme.warning).textSelection(.enabled) }
             if subscriptions.isEmpty {

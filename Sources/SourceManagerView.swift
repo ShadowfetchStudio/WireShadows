@@ -1,0 +1,157 @@
+import SwiftUI
+
+struct SourceManagerView: View {
+    @ObservedObject var engine: NewsEngine
+    @ObservedObject private var settings = SettingsStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var term = ""
+    @State private var selection: String? = FeedRegistry.builtIns.first?.id
+    @State private var history: [String: [String: Any]] = [:]
+    @State private var muted: Set<String> = []
+    @State private var message = ""
+    @State private var saving = false
+    @State private var refresh = 0
+
+    private var sources: [RegisteredSource] { FeedRegistry.builtIns }
+    private var matches: [RegisteredSource] {
+        sources.filter { item in
+            term.isEmpty || [item.name, item.host, item.desk.title].contains { $0.localizedCaseInsensitiveContains(term) }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Sources").font(.title2.bold())
+                Text("\(sources.count) connections").foregroundStyle(.secondary)
+                Spacer()
+                Button("Reload Status") { refresh += 1 }
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(18)
+            Divider()
+            HSplitView {
+                VStack(spacing: 0) {
+                    TextField("Find a source or desk", text: $term).textFieldStyle(.roundedBorder).padding(12)
+                    List(selection: $selection) {
+                        ForEach(Desk.allCases) { desk in
+                            let rows = matches.filter { $0.desk == desk }
+                            if !rows.isEmpty {
+                                Section(desk.title) {
+                                    ForEach(rows) { source in
+                                        HStack {
+                                            Text(verbatim: source.name).lineLimit(1)
+                                            Spacer()
+                                            if !settings.enabledDesks.contains(desk) || settings.disabledSourceIDs.contains(source.id) {
+                                                Text("Off").font(.caption).foregroundStyle(.secondary)
+                                            }
+                                            if muted.contains(source.name) { Image(systemName: "speaker.slash").help("Muted") }
+                                        }.tag(source.id)
+                                    }
+                                }
+                            }
+                        }
+                    }.listStyle(.inset)
+                }.frame(minWidth: 215, idealWidth: 245, maxWidth: 315)
+                Group {
+                    if let source = matches.first(where: { $0.id == selection }) {
+                        detail(source)
+                    } else {
+                        ContentUnavailableView("Select a source", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                }.frame(minWidth: 405, maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if !message.isEmpty { Text(message).foregroundStyle(.orange).padding(10) }
+        }
+        .frame(width: 800, height: 580)
+        .task(id: refresh) { await load() }
+        .onChange(of: term) {
+            if !matches.contains(where: { $0.id == selection }) { selection = matches.first?.id }
+        }
+    }
+
+    private func detail(_ item: RegisteredSource) -> some View {
+        let row = history[item.healthID(city: settings.weatherCity, symbols: settings.marketSymbols)] ?? [:]
+        let isMuted = muted.contains(item.name)
+        return Form {
+            Section {
+                Label(item.name, systemImage: item.desk.systemImage).font(.title2.bold())
+                Text("\(item.desk.title) · \(item.rss ? "RSS / Atom" : "Direct provider")")
+                    .foregroundStyle(.secondary)
+                Text(verbatim: item.address).textSelection(.enabled).font(.callout)
+            }
+            Section("Preferences") {
+                Toggle("Fetch from this source", isOn: Binding(get: {
+                    !settings.disabledSourceIDs.contains(item.id)
+                }, set: { value in
+                    if value { settings.disabledSourceIDs.remove(item.id) }
+                    else { settings.disabledSourceIDs.insert(item.id) }
+                    settings.save()
+                }))
+                if !settings.enabledDesks.contains(item.desk) {
+                    Button("Enable \(item.desk.title) desk") {
+                        settings.enabledDesks.insert(item.desk)
+                        settings.save()
+                    }
+                }
+                if item.supportsSourceMute {
+                    Button(isMuted ? "Unmute \(item.name)" : "Mute \(item.name)") { mute(item.name, enabled: !isMuted) }
+                        .disabled(saving)
+                }
+                Text("Disabling takes effect at the next refresh. Muting hides stories with no other visible publisher. Both keep the research history.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Health") {
+                LabeledContent("Last result", value: (row["last_state"] as? String)?.capitalized ?? "Not checked")
+                LabeledContent("Last attempt", value: date(row["last_attempt"]))
+                LabeledContent("Last success", value: date(row["last_success"]))
+                if let error = row["last_error"] as? String, !error.isEmpty {
+                    LabeledContent("Last error", value: error)
+                }
+                if let time = row["next_retry"] as? Double, time > Date().timeIntervalSince1970 {
+                    LabeledContent("Retry after", value: date(time))
+                }
+            }
+            Section("Source use") {
+                Text("Keep attribution and open the original for complete coverage. Review the publisher’s terms before sharing or reusing material.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+
+    private func date(_ value: Any?) -> String {
+        guard let seconds = value as? Double, seconds > 0 else { return "Never" }
+        return Date(timeIntervalSince1970: seconds).formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func load() async {
+        let health = engine.store.health, store = engine.stories
+        do {
+            let (data, labels) = try await Task.detached(priority: .userInitiated) {
+                let preferences = try store.librarySettings()["preferences"] as? [[String: Any]] ?? []
+                let labels = preferences.compactMap { $0["kind"] as? String == "mute" ? $0["name"] as? String : nil }
+                return (try JSONSerialization.data(withJSONObject: health.list()), Set(labels))
+            }.value
+            guard !Task.isCancelled else { return }
+            let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
+            history = Dictionary(rows.compactMap { row in (row["id"] as? String).map { ($0, row) } },
+                                 uniquingKeysWith: { _, latest in latest })
+            muted = labels
+            message = ""
+        } catch { message = "Couldn’t read source status. Check Operations." }
+    }
+
+    private func mute(_ name: String, enabled: Bool) {
+        let store = engine.stories
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await Task.detached {
+                    _ = try store.librarySettings(kind: "mute", name: name, value: enabled ? true : nil, write: true)
+                }.value
+                engine.libraryChanged()
+                refresh += 1
+            } catch { message = "Couldn’t change the source mute. Try again." }
+        }
+    }
+}

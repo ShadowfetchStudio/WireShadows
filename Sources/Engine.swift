@@ -55,22 +55,25 @@ final class NewsEngine: ObservableObject {
 
     @Published var articles: [Article] = [] { didSet { recomputeCaches() } }
     @Published var desks: [DeskResult] = []
-    @Published var selectedDesk: Desk? = .breaking { didSet { recomputeFiltered() } }
-    @Published var selected: Article?
-    @Published private(set) var filtered: [Article] = []
+    @Published private(set) var libraryRevision = 0
+    @Published private(set) var isRestoring = false
+    @Published private(set) var lastChecked: Date?
+    @Published private(set) var lastUsable: Date?
+    private(set) var displayIDs: [Desk: Set<String>] = [:]
+    private(set) var currentIDs: Set<String> = []
+    private(set) var carriedIDs: Set<String> = []
     @Published private(set) var deskCounts: [Desk: Int] = [:]
     @Published var isFetching = false
-    @Published var status = "Ready. Fetch Fresh finds new stories and updates inside the lookback window."
+    @Published var status = "Ready to refresh."
     @Published var report: FetchReport?
     @Published var coverageState = "unknown"
     @Published private(set) var snapshotError = ""
-    @Published var hermes = AgentStatus(kind: .hermes, label: "Hermes", detail: "Checking…", ready: false)
-    @Published var openclaw = AgentStatus(kind: .openclaw, label: "OpenClaw", detail: "Checking…", ready: false)
+    @Published var hermes = AgentStatus(kind: .hermes, label: "Hermes", detail: "Connection not checked.", ready: false)
+    @Published var openclaw = AgentStatus(kind: .openclaw, label: "OpenClaw", detail: "Connection not checked.", ready: false)
     @Published var bridgeReady = false
     @Published var lastAgentReply = ""
     @Published private(set) var agentTestRunning = false
     private var verifiedAgents: [AgentKind: (String, Date)] = [:]
-    @Published var search = "" { didSet { recomputeFiltered() } }
 
     let settings = SettingsStore.shared
     let store = FreshnessStore(path: AppPaths.seenDB)
@@ -84,32 +87,24 @@ final class NewsEngine: ObservableObject {
     private var lastAutoRefreshConfig: (enabled: Bool, minutes: Int)?
     @Published var skillInstallMessage = ""
 
-    private func recomputeCaches() {
-        var counts: [Desk: Int] = [:]
-        for article in articles {
-            for desk in article.displayDesks {
-                counts[desk, default: 0] += 1
-            }
-        }
-        deskCounts = counts
-        recomputeFiltered()
-    }
+    func libraryChanged() { libraryRevision &+= 1 }
 
-    private func recomputeFiltered() {
-        var items = articles
-        if let desk = selectedDesk {
-            items = items.filter { $0.displayDesks.contains(desk) }
-        }
-        let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !q.isEmpty {
-            items = items.filter {
-                $0.title.lowercased().contains(q)
-                    || $0.source.lowercased().contains(q)
-                    || $0.summary.lowercased().contains(q)
-                    || $0.hashtags.joined().lowercased().contains(q)
+    private func recomputeCaches() {
+        var ids: [Desk: Set<String>] = [:]
+        var carried: Set<String> = []
+        for article in articles {
+            let wire = article.wire
+            let keys = wire["display_desks"] as? [String] ?? wire["desks"] as? [String] ?? [article.desk.rawValue]
+            for desk in keys.compactMap(Desk.init(rawValue:)) {
+                ids[desk, default: []].insert(article.id)
             }
+            if wire["carried"] as? Bool == true { carried.insert(article.id) }
         }
-        filtered = items
+        currentIDs = Set(articles.map(\.id))
+        carriedIDs = carried
+        displayIDs = ids
+        deskCounts = ids.mapValues(\.count)
+        libraryChanged()
     }
 
     @Published private(set) var bridgeToken = ""
@@ -122,12 +117,13 @@ final class NewsEngine: ObservableObject {
             return
         }
         started = true
-        if let selectedDesk, !settings.enabledDesks.contains(selectedDesk) { self.selectedDesk = nil }
-        restoreSnapshot()
         settings.save()
         let snap = snapshot
         bridge.stories = stories
         bridge.sourceHealth = store.health
+        bridge.libraryChangeHandler = { [weak self] in
+            Task { @MainActor in self?.libraryChanged() }
+        }
         bridge.groupRepairHandler = { [weak self] in
             DispatchQueue.main.sync { self?.refreshRepairedSnapshot() }
         }
@@ -138,27 +134,45 @@ final class NewsEngine: ObservableObject {
             guard let self else { throw BridgeFetchFailure.unavailable }
             return try await self.fetchForBridge()
         }
-        reloadBridgeCredential()
-        if settings.setupCompleted { Task { await refreshAgents() } }
-        configureAutomaticRefresh()
+        isRestoring = true
+        Task {
+            await restoreSnapshot()
+            isRestoring = false
+            applyBridgeSettings()
+            configureAutomaticRefresh()
+            if settings.agentsEnabled { await refreshAgents() }
+        }
     }
 
-    private func restoreSnapshot() {
+    private func restoreSnapshot() async {
         let url = AppPaths.exports.appendingPathComponent("latest.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let db = stories, lookback = settings.lookbackHours, enabled = settings.enabledDesks, limit = settings.maxPerDesk
         do {
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size <= 16 * 1024 * 1024 else { throw StoryStore.Failure.database }
-            let data = try Data(contentsOf: url)
-            guard data.count <= 16 * 1024 * 1024,
-                  var payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw StoryStore.Failure.database }
-            payload["articles"] = try stories.reconcileGroups(payload["articles"] as? [[String: Any]] ?? [])
-            let restored = SnapshotPolicy.restore(payload, lookback: settings.lookbackHours, enabled: settings.enabledDesks, limit: settings.maxPerDesk)
-            articles = restored.articles; desks = restored.desks; selected = articles.first
+            let restored = try await Task.detached(priority: .userInitiated) {
+                try db.withDB(readOnly: true) { _ in () }
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    return (articles: [Article](), desks: [DeskResult](), fetchedAt: Optional<String>.none)
+                }
+                let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+                guard info.isRegularFile == true, info.isSymbolicLink != true,
+                      let size = info.fileSize, size <= 16 * 1024 * 1024 else { throw StoryStore.Failure.database }
+                let data = try Data(contentsOf: url)
+                guard data.count <= 16 * 1024 * 1024,
+                      var payload = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let rows = payload["articles"] as? [[String: Any]] else { throw StoryStore.Failure.database }
+                payload["articles"] = try db.reconcileGroups(rows)
+                return SnapshotPolicy.restore(payload, lookback: lookback, enabled: enabled, limit: limit)
+            }.value
+            articles = restored.articles
+            desks = restored.desks
+            lastChecked = DateStamp.parse(restored.fetchedAt)
             coverageState = Coverage.summary(desks.flatMap(\.coverageChecks))["state"] as? String ?? "unknown"
+            if coverageState == "stale" { lastUsable = lastChecked }
             snapshot.update(articles: articles, desks: desks, fetchedAt: restored.fetchedAt)
-            status = "Restored \(articles.count) stories. Source checks are from the previous session."
-        } catch { status = "Saved snapshot could not be restored. The story journal is unchanged; fetch again." }
+            if lastChecked != nil { status = "Restored the previous snapshot. Refresh to check for changes." }
+        } catch {
+            status = "Could not restore the snapshot. Check Operations or search your retained library."
+        }
     }
 
     @discardableResult func refreshRepairedSnapshot() -> String? {
@@ -168,7 +182,6 @@ final class NewsEngine: ObservableObject {
                 previousFetchedAt: snapshot.readStatus().fetchedAt.flatMap(DateStamp.parse), lookback: settings.lookbackHours,
                 enabled: settings.enabledDesks, limit: settings.maxPerDesk)
             for i in desks.indices { desks[i].articles = articles.filter { $0.displayDesks.contains(desks[i].desk) } }
-            selected = articles.first { $0.id == selected?.id } ?? articles.first
             let fetchedAt = snapshot.readStatus().fetchedAt
             snapshot.update(articles: articles, desks: desks, fetchedAt: fetchedAt)
             if let fetchedAt, !persistSnapshot(fetchedAt: fetchedAt) { return snapshotError }
@@ -208,15 +221,22 @@ final class NewsEngine: ObservableObject {
     enum BridgeFetchFailure: Error { case unavailable, busy, failed }
 
     func applyBridgeSettings() {
-        guard !bridgeToken.isEmpty else { bridgeReady = false; return }
+        guard settings.bridgeEnabled else {
+            bridge.stop()
+            bridgeReady = false
+            bridgeToken = ""
+            bridgeCredentialError = ""
+            return
+        }
+        guard !bridgeToken.isEmpty else { reloadBridgeCredential(); return }
         let requested = settings.bridgePort
         let applied = bridge.start(port: requested, token: bridgeToken)
         bridgeReady = bridge.isListening
         if !applied {
-            settings.bridgePort = Int(bridge.port)
-            settings.save()
-            status = "Cannot use port \(requested). " + (bridgeReady ? "Bridge remains on \(bridge.port)." : "Bridge is offline.")
-        }
+            if bridgeReady { settings.bridgePort = Int(bridge.port); settings.save() }
+            bridgeCredentialError = "Cannot use port \(requested). " + (bridgeReady ? "Bridge remains on \(bridge.port)." : "Choose another port or stop the old listener.")
+            status = bridgeCredentialError
+        } else { bridgeCredentialError = "" }
     }
 
     private func fetchForBridge() async throws -> Int {
@@ -233,7 +253,7 @@ final class NewsEngine: ObservableObject {
             return
         }
         guard settings.setupCompleted else { status = "Complete setup before fetching."; return }
-        guard !isFetching else { return }
+        guard !isFetching, !isRestoring else { return }
         isFetching = true
         snapshot.setFetching(true)
         defer { isFetching = false; snapshot.setFetching(false) }
@@ -251,9 +271,15 @@ final class NewsEngine: ObservableObject {
         let city = settings.weatherCity
         let symbols = settings.marketSymbols
         let enabled = settings.enabledDesks
+        let sources = FeedRegistry.active(FeedRegistry.builtIns, desks: enabled, disabled: settings.disabledSourceIDs)
         let wmEnabled = settings.worldMonitorEnabled
+        guard !sources.isEmpty || wmEnabled else {
+            status = "No sources enabled. Choose a desk and enable sources to refresh."
+            coverageState = "unknown"
+            return
+        }
         let wmURL = settings.worldMonitorURL
-        let wmKey = settings.worldMonitorKey
+        let wmKey = wmEnabled ? settings.worldMonitorKey : ""
         let wmVariant = settings.worldMonitorVariant
 
         async let agentsRefresh: Void = refreshAgents()
@@ -268,7 +294,8 @@ final class NewsEngine: ObservableObject {
 
         var results: [DeskResult] = []
         await withTaskGroup(of: DeskResult.self) { group in
-            for desk in Desk.allCases where enabled.contains(desk) {
+            for desk in Desk.allCases {
+                guard let active = sources[desk], !active.isEmpty else { continue }
                 group.addTask {
                     switch desk {
                     case .hackerNews:
@@ -280,7 +307,8 @@ final class NewsEngine: ObservableObject {
                     case .weather:
                         return await WeatherClient.fetch(city: city, store: self.store)
                     default:
-                        return await RSSClient.fetch(desk: desk, lookbackHours: lookback, maxItems: maxItems, store: self.store)
+                        return await RSSClient.fetch(desk: desk, lookbackHours: lookback, maxItems: maxItems,
+                                                     store: self.store, feeds: active.compactMap(\.feed))
                     }
                 }
             }
@@ -303,6 +331,16 @@ final class NewsEngine: ObservableObject {
             } else { results.append(result) }
         }
         results.sort { $0.desk.title < $1.desk.title }
+        lastChecked = Date()
+        let state = Coverage.summary(results.flatMap(\.coverageChecks))["state"] as? String ?? "unknown"
+        if results.allSatisfy({ $0.articles.isEmpty }) && ["unavailable", "unknown"].contains(state) {
+            coverageState = state
+            desks = results
+            status = state == "unavailable" ? "Sources are unavailable. Showing the last saved stories." : "No enabled source returned coverage."
+            // Do not replace the last good file or give old articles a new fetch date.
+            snapshot.update(articles: articles, desks: results, fetchedAt: snapshot.readStatus().fetchedAt)
+            return
+        }
         let scanned = results.reduce(0) { $0 + $1.articles.count + $1.skippedOld + $1.skippedDup }
         let candidates = results.flatMap(\.articles)
         let journal = stories
@@ -339,9 +377,9 @@ final class NewsEngine: ObservableObject {
         let finished = Date()
         let fetchedAtISO = ISO8601DateFormatter().string(from: finished)
         desks = results
-        coverageState = Coverage.summary(results.flatMap(\.coverageChecks))["state"] as? String ?? "unknown"
+        coverageState = state
+        if state == "success" || state == "partial" { lastUsable = finished }
         articles = merged
-        selected = merged.first { $0.id == selected?.id } ?? merged.first
         snapshot.update(articles: merged, desks: results, fetchedAt: fetchedAtISO)
 
         report = FetchReport(started: started, finished: finished, freshCount: changedCount, scanned: scanned, desks: results)
@@ -375,9 +413,10 @@ final class NewsEngine: ObservableObject {
         } else { status = "Cannot open a non-web or invalid article link." }
     }
 
-    func sendToHermes(_ items: [Article]? = nil) async {
-        let payload = items ?? (selected.map { [$0] } ?? Array(articles.prefix(8)))
-        guard !payload.isEmpty else { return }
+    func sendToHermes(_ items: [Article]) async {
+        guard settings.agentsEnabled, !items.isEmpty,
+              items.allSatisfy({ (try? ArticleURL.requireSafeStory($0.wire)) != nil }) else { return }
+        let payload = items
         status = "Sending \(payload.count) item(s) to Hermes…"
         let identity = agentIdentity(.hermes)
         do {
@@ -392,9 +431,10 @@ final class NewsEngine: ObservableObject {
         }
     }
 
-    func sendToOpenClaw(_ items: [Article]? = nil) async {
-        let payload = items ?? (selected.map { [$0] } ?? Array(articles.prefix(8)))
-        guard !payload.isEmpty else { return }
+    func sendToOpenClaw(_ items: [Article]) async {
+        guard settings.agentsEnabled, !items.isEmpty,
+              items.allSatisfy({ (try? ArticleURL.requireSafeStory($0.wire)) != nil }) else { return }
+        let payload = items
         status = "Sending \(payload.count) item(s) to OpenClaw…"
         let identity = agentIdentity(.openclaw)
         do {
@@ -410,10 +450,12 @@ final class NewsEngine: ObservableObject {
     }
 
     func refreshAgents() async {
+        guard settings.agentsEnabled else { return }
         let hermesIdentity = agentIdentity(.hermes), clawIdentity = agentIdentity(.openclaw)
         async let hermesTask = HermesClient.probe(settings: settings)
         async let clawTask = OpenClawClient.probe(settings: settings)
         let (hermesResult, clawResult) = await (hermesTask, clawTask)
+        guard settings.agentsEnabled else { return }
         if hermesIdentity == agentIdentity(.hermes) { hermes = hermesResult }
         if clawIdentity == agentIdentity(.openclaw) { openclaw = clawResult }
         applyVerifiedReply(.hermes); applyVerifiedReply(.openclaw)
@@ -450,7 +492,7 @@ final class NewsEngine: ObservableObject {
     }
 
     func testAgent(_ kind: AgentKind) async {
-        guard !agentTestRunning else { return }
+        guard settings.agentsEnabled, !agentTestRunning else { return }
         agentTestRunning = true
         defer { agentTestRunning = false }
         let identity = agentIdentity(kind)
@@ -526,6 +568,7 @@ final class NewsEngine: ObservableObject {
     }
 
     func reloadBridgeCredential() {
+        guard settings.bridgeEnabled else { return }
         do {
             let token = try BridgeCredential.loadOrCreate(at: AppPaths.tokenFile)
             bridgeToken = token; bridgeCredentialError = ""
@@ -545,31 +588,6 @@ final class NewsEngine: ObservableObject {
             status = "Bridge credential rotated. Connected clients must reload the token file."
         } catch {
             bridgeCredentialError = "Credential rotation failed: \(error.localizedDescription)"
-        }
-    }
-
-    func toggleBookmark(_ article: Article) {
-        let journal = stories
-        let id = article.id
-        Task {
-            do {
-                let isNowBookmarked = try await Task.detached { () throws -> Bool in
-                    guard let current = try journal.editorial(id) else { throw LibraryFailure.missing }
-                    let state = current["editorial"] as? [String: Any] ?? [:]
-                    let revision = current["revision"] as? Int ?? 0
-                    let version = state["version"] as? Int ?? 0
-                    let next = !(state["bookmarked"] as? Bool ?? false)
-                    _ = try journal.saveEditorial(id, change: [
-                        "expected_revision": revision,
-                        "expected_editorial_version": version,
-                        "bookmarked": next
-                    ])
-                    return next
-                }.value
-                status = isNowBookmarked ? "Bookmarked \"\(article.title)\" in Research Library." : "Removed bookmark for \"\(article.title)\"."
-            } catch {
-                status = "Could not update bookmark for this story."
-            }
         }
     }
 

@@ -38,6 +38,23 @@ final class SettingsStore: ObservableObject {
     @Published var worldMonitorVariant: String
     @Published var marketSymbols: String
     @Published var appearance: AppearanceMode
+    @Published var markOnSelection: Bool
+    @Published var readerSize: Int
+    @Published var readerSort: ReaderSort
+    @Published private var menuVisible: Bool
+    // MenuBarExtra echoes its insertion state while SwiftUI rebuilds scenes.
+    // Republishing the same value here would invalidate the entire app again.
+    var showMenuExtra: Bool {
+        get { menuVisible }
+        set {
+            guard menuVisible != newValue else { return }
+            menuVisible = newValue
+            defaults.set(newValue, forKey: "showMenuExtra")
+        }
+    }
+    @Published var bridgeEnabled: Bool
+    @Published var agentsEnabled: Bool
+    @Published var disabledSourceIDs: Set<String>
 
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
@@ -55,8 +72,8 @@ final class SettingsStore: ObservableObject {
         worldMonitorEnabled = defaults.bool(forKey: "worldMonitorEnabled")
         worldMonitorURL = defaults.string(forKey: "worldMonitorURL") ?? "http://127.0.0.1:3000"
         worldMonitorVariant = defaults.string(forKey: "worldMonitorVariant") ?? "full"
-        lookbackHours = defaults.object(forKey: "lookbackHours") as? Double ?? 12
-        maxPerDesk = defaults.object(forKey: "maxPerDesk") as? Int ?? 20
+        lookbackHours = min(48, max(2, defaults.object(forKey: "lookbackHours") as? Double ?? 12))
+        maxPerDesk = min(50, max(5, defaults.object(forKey: "maxPerDesk") as? Int ?? 20))
         weatherCity = defaults.string(forKey: "weatherCity") ?? "New York"
         hermesAPIURL = defaults.string(forKey: "hermesAPIURL") ?? "http://127.0.0.1:8642"
         hermesModel = defaults.string(forKey: "hermesModel") ?? "hermes-agent"
@@ -66,6 +83,13 @@ final class SettingsStore: ObservableObject {
         marketSymbols = defaults.string(forKey: "marketSymbols")
             ?? "^GSPC,^DJI,^IXIC,SPY,QQQ,AAPL,MSFT,NVDA,GOOGL,AMZN,META,TSLA,BTC-USD,ETH-USD"
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
+        markOnSelection = defaults.bool(forKey: "markOnSelection")
+        readerSize = min(24, max(13, defaults.object(forKey: "readerSize") as? Int ?? 17))
+        readerSort = ReaderSort(rawValue: defaults.string(forKey: "readerSort") ?? "") ?? .latest
+        menuVisible = defaults.object(forKey: "showMenuExtra") as? Bool ?? true
+        bridgeEnabled = defaults.bool(forKey: "bridgeEnabled")
+        agentsEnabled = defaults.bool(forKey: "agentsEnabled")
+        disabledSourceIDs = Set(defaults.stringArray(forKey: "disabledSourceIDs") ?? [])
         if let raw = defaults.array(forKey: "enabledDesks") as? [String] {
             enabledDesks = Set(raw.compactMap(Desk.init(rawValue:)))
         } else {
@@ -90,7 +114,41 @@ final class SettingsStore: ObservableObject {
         defaults.set(bridgePort, forKey: "bridgePort")
         defaults.set(marketSymbols, forKey: "marketSymbols")
         defaults.set(appearance.rawValue, forKey: "appearance")
+        defaults.set(markOnSelection, forKey: "markOnSelection")
+        defaults.set(readerSize, forKey: "readerSize")
+        defaults.set(readerSort.rawValue, forKey: "readerSort")
+        defaults.set(showMenuExtra, forKey: "showMenuExtra")
+        defaults.set(bridgeEnabled, forKey: "bridgeEnabled")
+        defaults.set(agentsEnabled, forKey: "agentsEnabled")
+        defaults.set(disabledSourceIDs.sorted(), forKey: "disabledSourceIDs")
         defaults.set(enabledDesks.map(\.rawValue), forKey: "enabledDesks")
+    }
+
+    func beginProfile(importing preferences: MigrationSummary.Preferences? = nil, recovered: Bool = false) {
+        // A restored library is offline until the owner explicitly chooses refresh.
+        if recovered { autoRefresh = false }
+        if let prefs = preferences {
+            if let value = prefs.enabledDesks {
+                let desks = Set(value.compactMap(Desk.init(rawValue:)))
+                if !desks.isEmpty { enabledDesks = desks }
+            }
+            if let value = prefs.appearance.flatMap(AppearanceMode.init(rawValue:)) { appearance = value }
+            if let value = prefs.autoRefresh { autoRefresh = value }
+            if let value = prefs.refreshMinutes { refreshMinutes = value }
+            if let value = prefs.maxPerDesk { maxPerDesk = value }
+            if let value = prefs.lookbackHours { lookbackHours = value }
+            if let value = prefs.bridgePort { bridgePort = value }
+            if let value = prefs.weatherCity { weatherCity = value }
+            if let value = prefs.marketSymbols { marketSymbols = value }
+            if let value = prefs.readerSort.flatMap(ReaderSort.init(rawValue:)) { readerSort = value }
+            if let value = prefs.readerSize { readerSize = value }
+            if let value = prefs.markOnSelection { markOnSelection = value }
+        }
+        agentsEnabled = false
+        bridgeEnabled = false
+        worldMonitorEnabled = false
+        setupCompleted = true
+        save()
     }
 
     @Published var credentialError = ""

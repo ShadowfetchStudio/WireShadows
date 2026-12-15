@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 from contextlib import contextmanager
+from functools import lru_cache
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -167,9 +168,19 @@ def test_engine_combines_provider_with_existing_sources(tmp_path, monkeypatch):
 @pytest.fixture(scope="session")
 def swift_harness(tmp_path_factory):
     if sys.platform != "darwin": pytest.skip("Swift macOS harness")
-    dest = tmp_path_factory.mktemp("swift") / "integration-harness"
-    files = ["Models", "SourceHealth", "APIContract", "HTTPTransport", "SnapshotWriter", "BridgeCredential", "ConsumerStore", "RetentionStore", "AlertStore", "LibraryStore", "GroupRepairStore", "EditorialBrief", "ResearchPackage", "AgentProcess", "HermesClient", "OpenClawClient", "Coverage", "SnapshotPolicy", "Freshness", "Hashtagger", "XText", "StoryStore", "ReaderStore", "MigrationCoordinator", "StorageStore", "WorldMonitorClient", "AgentBridge", "MarketsClient", "SkillInstaller", "SettingsStore", "Paths", "RSSClient", "Feeds"]
-    subprocess.run(["swiftc", *[str(ROOT / f"Sources/{f}.swift") for f in files], str(ROOT / "tests/IntegrationHarness.swift"), "-o", str(dest)], check=True, capture_output=True)
+    return compile_native(tmp_path_factory.getbasetemp())
+
+
+@lru_cache
+def compile_native(temp):
+    # This fixture is imported by several modules. Build once per test session
+    # and compile all app code except the real scene entry point.
+    dest = temp / "swift-native" / "integration-harness"
+    dest.parent.mkdir()
+    files = sorted(p for p in (ROOT / "Sources").glob("*.swift") if p.name != "App.swift")
+    subprocess.run(["swiftc", "-whole-module-optimization", "-target", "arm64-apple-macos14.0",
+                    "-parse-as-library", *files, ROOT / "tests/IntegrationHarness.swift", ROOT / "tests/ReaderWorkflow.swift",
+                    "-o", dest], check=True)
     shutil.copyfile(ROOT / "Resources/vendor/twitter-text.js", dest.parent / "twitter-text.js")
     return dest
 

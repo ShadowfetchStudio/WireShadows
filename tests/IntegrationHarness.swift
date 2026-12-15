@@ -4,6 +4,10 @@ import Security
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if args[1] == "reader-workflow" {
+            try output(try await ReaderWorkflow.run(visit: args[2] == "visit"))
+            return
+        }
         if args[1] == "migration" {
             let coordinator = MigrationCoordinator(destination: URL(fileURLWithPath: args[2], isDirectory: true),
                 helper: URL(fileURLWithPath: args[3]), python: args[4])
@@ -362,6 +366,11 @@ import Security
         }
         if args[1] == "story" { try output(["story": store.story(args[3]) ?? [:]]); return }
         if args[1] == "revisions" { try output(["revisions": store.revisions(args[3])]); return }
+        if args[1] == "revision-page" {
+            let page = try store.revisionPage(args[3], before: Int(args[4]) ?? .max, limit: Int(args[5]) ?? 25)
+            try output(["revisions": page.rows, "earlier": page.earlier as Any? ?? NSNull()])
+            return
+        }
         if args[1] == "pending" { try output(store.pending(consumer: args[3])); return }
         if args[1] == "ack" { try output(store.acknowledge(consumer: args[3], through: Int(args[4])!)); return }
     }

@@ -29,6 +29,7 @@ final class AgentBridge: @unchecked Sendable {
     var sourceHealth = SourceHealth.shared
     var fetchHandler: (() async throws -> Int)?
     var groupRepairHandler: (() -> String?)?
+    var libraryChangeHandler: (() -> Void)?
 
     var endpoint: String { "http://127.0.0.1:\(port)" }
 
@@ -365,7 +366,9 @@ final class AgentBridge: @unchecked Sendable {
             case "/v1/library/alerts":
                 if method == "POST" {
                     guard query.isEmpty else { throw LibraryFailure.invalid("alerts POST does not accept query parameters") }
-                    return json(200, try stories.alertChange(body))
+                    let result = try stories.alertChange(body)
+                    libraryChangeHandler?()
+                    return json(200, result)
                 }
                 return json(200, try stories.alerts(query))
             case "/v1/library/repairs":
@@ -382,13 +385,20 @@ final class AgentBridge: @unchecked Sendable {
             case "/v1/library": return json(200, try stories.library(query))
             case "/v1/library/settings":
                 guard query.isEmpty else { throw LibraryFailure.invalid("settings does not accept query parameters") }
-                return json(200, try stories.librarySettings(kind: body["kind"] as? String, name: body["name"] as? String, value: body["value"], write: method == "POST"))
+                let result = try stories.librarySettings(kind: body["kind"] as? String, name: body["name"] as? String,
+                                                         value: body["value"], write: method == "POST")
+                if method == "POST" { libraryChangeHandler?() }
+                return json(200, result)
             case "/v1/library/brief":
                 guard Set(query.keys) == ["id"], let id = query["id"], !id.isEmpty else { throw LibraryFailure.invalid("id is required") }
                 return json(200, try stories.researchBrief(id))
             case "/v1/library/export": return json(200, try stories.researchExport(query["id"] ?? ""))
             default:
-                if method == "POST" { return json(200, ["story": try stories.saveEditorial(query["id"] ?? "", change: body)]) }
+                if method == "POST" {
+                    let story = try stories.saveEditorial(query["id"] ?? "", change: body)
+                    libraryChangeHandler?()
+                    return json(200, ["story": story])
+                }
                 guard let story = try stories.editorial(query["id"] ?? "") else { throw LibraryFailure.missing }
                 return json(200, ["story": story])
             }

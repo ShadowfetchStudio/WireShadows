@@ -258,9 +258,20 @@ final class StoryStore: @unchecked Sendable {
         try withDB(readOnly: true) { db in try run(db, "SELECT payload FROM stories WHERE id=COALESCE((SELECT id FROM stories WHERE id=?),(SELECT story_id FROM identity_aliases WHERE alias=?))", [id, id]).first.map { try decode($0[0]) } }
     }
     func revisions(_ id: String, limit: Int = 50) throws -> [[String: Any]] {
+        try revisionPage(id, limit: limit).rows
+    }
+
+    // One predecessor beyond the displayed page keeps the boundary diff exact.
+    // A sequence cursor remains stable when another fetch appends a revision.
+    func revisionPage(_ id: String, before: Int = .max, limit: Int = 25) throws
+        -> (rows: [[String: Any]], earlier: Int?) {
         guard (1...100).contains(limit) else { throw Failure.invalidLimit }
         return try withDB(readOnly: true) { db in
-            let rows = try run(db, "SELECT seq,payload FROM events WHERE story_id=COALESCE((SELECT id FROM stories WHERE id=?),(SELECT story_id FROM identity_aliases WHERE alias=?)) ORDER BY seq DESC LIMIT ?", [id, id, String(limit + 1)]).reversed()
+            let rows = try run(db, """
+                SELECT seq,payload FROM events WHERE story_id=COALESCE(
+                  (SELECT id FROM stories WHERE id=?),(SELECT story_id FROM identity_aliases WHERE alias=?))
+                  AND seq<? ORDER BY seq DESC LIMIT ?
+                """, [id, id, String(before), String(limit + 1)]).reversed()
             var previous: [String: Any] = [:], result: [[String: Any]] = []
             for row in rows {
                 let story = try decode(row[1])
@@ -275,7 +286,8 @@ final class StoryStore: @unchecked Sendable {
                                "history_gap_before": gap])
                 previous = story
             }
-            return Array(result.suffix(limit))
+            let page = Array(result.suffix(limit))
+            return (page, result.count > limit ? page.first?["seq"] as? Int : nil)
         }
     }
     func validate(_ consumer: String) throws {

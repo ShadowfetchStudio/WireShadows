@@ -12,6 +12,10 @@ struct SettingsView: View {
     @State private var confirmSkillOverwrite = false
     @State private var showBridgeToken = false
     @State private var copiedToken = false
+    @State private var confirmClear = false
+    @State private var historyMessage = ""
+    @State private var advanced = 0
+    @State private var showSources = false
 
     private var credentialsDirty: Bool {
         (originalCredentials["worldmonitor"] != nil && worldMonitorKey != originalCredentials["worldmonitor"])
@@ -27,17 +31,47 @@ struct SettingsView: View {
             generalTab
                 .tabItem { Label("General", systemImage: "gearshape") }
 
+            readingTab
+                .tabItem { Label("Reading", systemImage: "textformat.size") }
             desksTab
                 .tabItem { Label("Desks", systemImage: "newspaper") }
-
-            agentsBridgeTab
-                .tabItem { Label("Agents & Bridge", systemImage: "network") }
-
-            worldMonitorTab
-                .tabItem { Label("World Monitor", systemImage: "globe") }
-
-            credentialsTab
-                .tabItem { Label("Credentials", systemImage: "key") }
+            privacyTab
+                .tabItem { Label("Privacy & Storage", systemImage: "internaldrive") }
+            VStack(spacing: 0) {
+                Picker("Connection", selection: $advanced) {
+                    Text("Agents & Bridge").tag(0)
+                    Text("World Monitor").tag(1)
+                    Text("Credentials").tag(2)
+                }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.top, 14)
+                switch advanced {
+                case 0: agentsBridgeTab
+                case 1: worldMonitorTab
+                default: credentialsTab
+                }
+                if credentialsDirty && advanced != 2 {
+                    HStack {
+                        Text("Credential changes are unsaved.").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Save Credential Changes") { saveCredentials() }
+                    }.padding(14)
+                }
+            }
+            .onAppear { loadCredentials() }
+            .tabItem { Label("Advanced", systemImage: "gearshape.2") }
+        }
+        .sheet(isPresented: $showSources) { SourceManagerView(engine: engine) }
+        .onChange(of: settings.bridgeEnabled) { engine.applyBridgeSettings(); settings.save() }
+        .onChange(of: settings.agentsEnabled) {
+            engine.invalidateAgent(.hermes)
+            engine.invalidateAgent(.openclaw)
+            settings.save()
+            if settings.agentsEnabled { Task { await engine.refreshAgents() } }
+        }
+        .confirmationDialog("Clear read history for every story?", isPresented: $confirmClear) {
+            Button("Clear Read History", role: .destructive) { clearHistory() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("All stories will appear unread. Bookmarks, follows, drafts, saved searches, alerts and delivery positions stay in place.")
         }
         .onChange(of: settings.hermesAPIURL) { engine.invalidateAgent(.hermes) }
         .onChange(of: settings.hermesModel) { engine.invalidateAgent(.hermes) }
@@ -51,22 +85,82 @@ struct SettingsView: View {
             Button("Update skills", role: .destructive) { engine.installAgentSkills(overwrite: true) }
             Button("Cancel", role: .cancel) {}
         }
-        .onAppear {
-            originalCredentials = [:]
-            settings.credentialError = ""
-            for account in ["worldmonitor", "hermes-api", "openclaw"] {
-                do { originalCredentials[account] = try Keychain.get(account) ?? "" }
-                catch { settings.credentialError += "\(account): \(error.localizedDescription)\n" }
-            }
-            worldMonitorKey = originalCredentials["worldmonitor"] ?? ""
-            hermesToken = originalCredentials["hermes-api"] ?? ""
-            openClawToken = originalCredentials["openclaw"] ?? ""
-        }
         .onDisappear {
             settings.save()
             engine.applyBridgeSettings()
             engine.configureAutomaticRefresh()
             Task { await engine.refreshAgents() }
+        }
+    }
+
+    private func loadCredentials() {
+        guard originalCredentials.isEmpty else { return }
+        originalCredentials = [:]
+        settings.credentialError = ""
+        for account in ["worldmonitor", "hermes-api", "openclaw"] {
+            do { originalCredentials[account] = try Keychain.get(account) ?? "" }
+            catch { settings.credentialError += "\(account): \(error.localizedDescription)\n" }
+        }
+        worldMonitorKey = originalCredentials["worldmonitor"] ?? ""
+        hermesToken = originalCredentials["hermes-api"] ?? ""
+        openClawToken = originalCredentials["openclaw"] ?? ""
+    }
+
+    private var readingTab: some View {
+        Form {
+            Section("Story list") {
+                Picker("Default order", selection: $settings.readerSort) {
+                    ForEach(ReaderSort.allCases) { Text($0.rawValue).tag($0) }
+                }
+                Toggle("Mark stories read when selected", isOn: $settings.markOnSelection)
+                Text("Marking is manual by default. When enabled, a selection must stay open briefly. The Unread filter always uses manual marking so the story stays in view.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Reader") {
+                Stepper("Text size · \(settings.readerSize) pt", value: $settings.readerSize, in: 13...24)
+                Text("Read an excerpt and compare the original reports as the story develops.")
+                    .font(.system(size: CGFloat(settings.readerSize), design: .serif))
+                    .lineSpacing(5).padding(.vertical, 10)
+                Button("Use Default Size") { settings.readerSize = 17 }
+            }
+        }.formStyle(.grouped)
+    }
+
+    private var privacyTab: some View {
+        Form {
+            Section("Local library") {
+                Text(AppPaths.profile.path).font(.callout).textSelection(.enabled)
+                HStack {
+                    Button("Show in Finder") { NSWorkspace.shared.open(AppPaths.profile) }
+                    Button("Show Exports") { engine.revealExports() }
+                    if let guide = Bundle.main.url(forResource: "APPLICATION_RECOVERY", withExtension: "md") {
+                        Button("Backup Instructions") { NSWorkspace.shared.open(guide) }
+                    }
+                }
+                Text("Archive while the app and external writers are stopped. Recovery needs Python 3.10 or later. The research journal is preserved unless you explicitly prune verified, backed-up history.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Reading activity") {
+                Button("Clear Read History…") { confirmClear = true }
+                if !historyMessage.isEmpty { Text(historyMessage).font(.callout) }
+                Text("Read flags are stored on this Mac. Search terms stay in memory unless you save a search in Research Library.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Connections") {
+                Text("Refreshing contacts enabled publishers and providers. Weather and market requests use your configured city and symbols. Opening an original takes you to its publisher. WireShadows has no account, sync or analytics service.")
+                Text("You control whether to enable the local bridge, World Monitor and agent connections in Advanced.")
+            }
+        }.formStyle(.grouped)
+    }
+
+    private func clearHistory() {
+        let journal = engine.stories
+        Task {
+            do {
+                try await Task.detached { try journal.clearReadingHistory() }.value
+                engine.libraryChanged()
+                historyMessage = "Read history cleared."
+            } catch { historyMessage = "Couldn’t clear read history. Check storage in Operations." }
         }
     }
 
@@ -80,6 +174,9 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            Section {
+                Toggle("Show WireShadows in the menu bar", isOn: $settings.showMenuExtra)
+            }
             Section("Freshness & Refresh") {
                 Toggle("Refresh automatically while running", isOn: $settings.autoRefresh)
                 Stepper("Refresh every \(settings.refreshMinutes) minutes", value: $settings.refreshMinutes, in: 5...120, step: 5)
@@ -90,7 +187,7 @@ struct SettingsView: View {
                 Stepper(value: $settings.maxPerDesk, in: 5...50, step: 5) {
                     Text("Max \(settings.maxPerDesk) stories per desk")
                 }
-                Text("New stories, added sources, and changed reports appear inside the lookback window. Markets appear on meaningful moves; weather appears on forecast changes.")
+                Text("New stories, added sources, and changed reports appear inside the lookback window. Markets appear on meaningful moves. Weather appears on forecast changes.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -100,13 +197,8 @@ struct SettingsView: View {
                     .lineLimit(2...4)
             }
             Section("Status") {
-                Label(settings.setupCompleted ? "Source setup saved" : "First-run setup pending", systemImage: settings.setupCompleted ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(settings.setupCompleted ? Theme.success : Theme.textMed)
-                Label(engine.bridgeReady ? "Local bridge listening (\(engine.bridge.endpoint))" : "Bridge offline — check Agents & Bridge", systemImage: engine.bridgeReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(engine.bridgeReady ? Theme.success : Theme.warning)
-                Text("Coverage: \(engine.coverageState). Open Operations from the toolbar to inspect individual source health.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("Coverage · \(engine.coverageState.capitalized). Open Operations in the sidebar to inspect individual source checks.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -114,6 +206,11 @@ struct SettingsView: View {
 
     private var desksTab: some View {
         Form {
+            Section {
+                Button("Manage Sources…") { showSources = true }
+                Text("Desk and source changes apply to future refreshes. Existing research stays in the library.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Section("Enabled Desks (\(settings.enabledDesks.count) of \(Desk.allCases.count))") {
                 ForEach(Desk.allCases) { desk in
                     Toggle(isOn: Binding(
@@ -142,79 +239,96 @@ struct SettingsView: View {
     private var agentsBridgeTab: some View {
         Form {
             Section("Local HTTP Bridge") {
-                HStack {
-                    Text("Listen 127.0.0.1:")
-                    TextField("Port", value: $settings.bridgePort, format: .number.grouping(.never))
-                        .frame(width: 78)
-                        .textFieldStyle(.roundedBorder)
-                    Stepper("", value: $settings.bridgePort, in: 1025...64999, step: 1)
-                        .labelsHidden()
-                }
-                LabeledContent("Bearer token") {
-                    HStack(spacing: 6) {
-                        if showBridgeToken {
-                            Text(engine.bridgeToken)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                        } else {
-                            Text(engine.bridgeToken.isEmpty ? "Unavailable" : String(repeating: "•", count: 16) + String(engine.bridgeToken.suffix(6)))
-                                .font(.system(.caption, design: .monospaced))
-                        }
-                        Button(showBridgeToken ? "Hide" : "Reveal") { showBridgeToken.toggle() }
-                            .disabled(engine.bridgeToken.isEmpty)
-                        Button(copiedToken ? "Copied" : "Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(engine.bridgeToken, forType: .string)
-                            copiedToken = true
-                            Task {
-                                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                                copiedToken = false
-                            }
-                        }
-                        .disabled(engine.bridgeToken.isEmpty)
+                Toggle("Enable authenticated loopback API", isOn: $settings.bridgeEnabled)
+                if settings.bridgeEnabled {
+                    if engine.bridgeReady {
+                        Label(engine.bridge.endpoint, systemImage: "checkmark.circle").textSelection(.enabled)
                     }
+                    HStack {
+                        Text("Listen 127.0.0.1:")
+                        TextField("Port", value: $settings.bridgePort, format: .number.grouping(.never))
+                            .frame(width: 78)
+                            .textFieldStyle(.roundedBorder)
+                        Stepper("", value: $settings.bridgePort, in: 1025...64999, step: 1).labelsHidden()
+                        Button("Apply Port") { engine.applyBridgeSettings() }
+                            .disabled(!(1025...64999).contains(settings.bridgePort))
+                    }
+                    LabeledContent("Bearer token") {
+                        HStack(spacing: 6) {
+                            if showBridgeToken {
+                                Text(engine.bridgeToken)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                            } else {
+                                Text(engine.bridgeToken.isEmpty ? "Unavailable" : String(repeating: "•", count: 16) + String(engine.bridgeToken.suffix(6)))
+                                    .font(.system(.caption, design: .monospaced))
+                            }
+                            Button(showBridgeToken ? "Hide" : "Reveal") { showBridgeToken.toggle() }
+                                .disabled(engine.bridgeToken.isEmpty)
+                            Button(copiedToken ? "Copied" : "Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(engine.bridgeToken, forType: .string)
+                                copiedToken = true
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                                    copiedToken = false
+                                }
+                            }
+                            .disabled(engine.bridgeToken.isEmpty)
+                        }
+                    }
+                    HStack {
+                        Button("Install Agent Skills") { engine.installAgentSkills(overwrite: false) }
+                        Button("Update Existing Skills…") { confirmSkillOverwrite = true }
+                    }
+                    if !engine.skillInstallMessage.isEmpty {
+                        Text(engine.skillInstallMessage).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    HStack {
+                        Button("Reload Credential") { engine.reloadBridgeCredential() }
+                        Button("Rotate Bridge Credential…") { confirmRotation = true }.disabled(engine.bridgeToken.isEmpty)
+                    }
+                    if !engine.bridgeCredentialError.isEmpty {
+                        Text(engine.bridgeCredentialError).foregroundStyle(.red).textSelection(.enabled)
+                    }
+                    Text("Loopback only. Install creates missing skill files. Update replaces existing files with the current \(APIContract.appVersion) contract.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Off. Existing clients need the new WireShadows token after import. Reconcile their checkpoints before reconnecting.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Button("Install Agent Skills") { engine.installAgentSkills(overwrite: false) }
-                    Button("Update Existing Skills…") { confirmSkillOverwrite = true }
-                }
-                if !engine.skillInstallMessage.isEmpty {
-                    Text(engine.skillInstallMessage).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-                HStack {
-                    Button("Reload Credential") { engine.reloadBridgeCredential() }
-                    Button("Rotate Bridge Credential…") { confirmRotation = true }.disabled(engine.bridgeToken.isEmpty)
-                }
-                if !engine.bridgeCredentialError.isEmpty {
-                    Text(engine.bridgeCredentialError).foregroundStyle(.red).textSelection(.enabled)
-                }
-                Text("Loopback only. Install creates missing skill files; Update replaces existing files with the current \(APIContract.appVersion) contract.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
-            Section("Hermes") {
-                Toggle("Prefer `hermes chat` CLI", isOn: $settings.hermesUseCLI)
-                TextField("API base URL", text: $settings.hermesAPIURL)
-                TextField("API model name", text: $settings.hermesModel)
-                SecureField("API bearer token (optional)", text: $hermesToken)
-                HStack {
-                    Button("Test Hermes Reply") { Task { await engine.testAgent(.hermes) } }
-                        .disabled(engine.agentTestRunning || hermesTokenDirty)
-                    Button("Check Connections") { Task { await engine.refreshAgents() } }
+            Section("Agent connections") {
+                Toggle("Enable Hermes and OpenClaw discovery", isOn: $settings.agentsEnabled)
+                Text("Discovery checks your configured endpoints. Testing a reply can use paid model capacity. Story handoffs require a separate confirmation.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if settings.agentsEnabled {
+                Section("Hermes") {
+                    Toggle("Prefer `hermes chat` CLI", isOn: $settings.hermesUseCLI)
+                    TextField("API base URL", text: $settings.hermesAPIURL)
+                    TextField("API model name", text: $settings.hermesModel)
+                    SecureField("API bearer token (optional)", text: $hermesToken)
+                    HStack {
+                        Button("Test Hermes Reply") { Task { await engine.testAgent(.hermes) } }
+                            .disabled(engine.agentTestRunning || hermesTokenDirty)
+                        Button("Check Connections") { Task { await engine.refreshAgents() } }
+                            .disabled(engine.agentTestRunning)
+                    }
+                    if hermesTokenDirty {
+                        Text("Save credential changes in the Credentials tab before testing Hermes with the new token.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    Text(engine.hermes.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Section("OpenClaw") {
+                    TextField("Gateway URL", text: $settings.openClawURL)
+                    SecureField("Gateway token (optional)", text: $openClawToken)
+                    Button("Test OpenClaw Reply") { Task { await engine.testAgent(.openclaw) } }
                         .disabled(engine.agentTestRunning)
+                    Text(engine.openclaw.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                if hermesTokenDirty {
-                    Text("Save credential changes in the Credentials tab before testing Hermes with the new token.")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                Text(engine.hermes.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-            Section("OpenClaw") {
-                TextField("Gateway URL", text: $settings.openClawURL)
-                SecureField("Gateway token (optional)", text: $openClawToken)
-                Button("Test OpenClaw Reply") { Task { await engine.testAgent(.openclaw) } }
-                    .disabled(engine.agentTestRunning)
-                Text(engine.openclaw.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
@@ -225,7 +339,7 @@ struct SettingsView: View {
             Section("World Monitor (Optional)") {
                 Toggle("Enable World Monitor", isOn: $settings.worldMonitorEnabled)
                 WorldMonitorConnectionView(base: $settings.worldMonitorURL, variant: $settings.worldMonitorVariant, key: $worldMonitorKey)
-                Text("Connect your own server or a licensed hosted API. Existing news sources work independently. HTTP is accepted only on loopback; use HTTPS for remote servers.")
+                Text("Connect your own server or a licensed hosted API. Existing news sources work independently. HTTP is accepted only on loopback. Use HTTPS for remote servers.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

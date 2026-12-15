@@ -1,9 +1,13 @@
 import SwiftUI
 import AppKit
 
+#if !arch(arm64) || !os(macOS)
+#error("WireShadows requires Apple Silicon and macOS 14 or later.")
+#endif
+
 @main
 struct WireShadowsApp: App {
-    @ObservedObject private var engine = NewsEngine.shared
+    @StateObject private var session = LaunchSession()
     @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.openWindow) private var openWindow
 
@@ -13,94 +17,116 @@ struct WireShadowsApp: App {
 
     var body: some Scene {
         Window("WireShadows", id: "desk") {
-            ContentView()
-                .environmentObject(engine)
-                .preferredColorScheme(settings.appearance.colorScheme)
-                .frame(minWidth: 960, minHeight: 640)
-                .onAppear {
-                    NSApplication.shared.appearance = settings.appearance.nsAppearance
-                    engine.start()
+            Group {
+                if let engine = session.engine {
+                    ContentView(engine: engine).environmentObject(engine)
+                } else {
+                    LaunchView(session: session)
                 }
-                .onChange(of: settings.appearance) {
-                    NSApplication.shared.appearance = settings.appearance.nsAppearance
-                }
+            }
+            .preferredColorScheme(settings.appearance.colorScheme)
+            .frame(minWidth: 920, minHeight: 620)
+            .onAppear { NSApplication.shared.appearance = settings.appearance.nsAppearance }
+            .onChange(of: settings.appearance) {
+                NSApplication.shared.appearance = settings.appearance.nsAppearance
+            }
         }
+        .defaultSize(width: 1280, height: 830)
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open News Desk") {
+                Button("Open WireShadows") {
                     openWindow(id: "desk")
                     NSApp.activate(ignoringOtherApps: true)
-                }
-                .keyboardShortcut("n", modifiers: [.command])
+                }.keyboardShortcut("n", modifiers: .command)
             }
-            CommandMenu("Desk") {
-                Button("Fetch Fresh") {
-                    Task { await engine.fetchFresh() }
-                }
-                .keyboardShortcut("r", modifiers: [.command])
-                .disabled(engine.isFetching)
-                Button("Bookmark Selected Story") {
-                    if let article = engine.selected ?? engine.filtered.first {
-                        engine.toggleBookmark(article)
-                    }
-                }
-                .keyboardShortcut("b", modifiers: [.command])
-                .disabled((engine.selected ?? engine.filtered.first) == nil)
-                Button("Open Story in Browser") {
-                    if let article = engine.selected ?? engine.filtered.first {
-                        engine.openStory(article)
-                    }
-                }
-                .keyboardShortcut("o", modifiers: [.command])
-                .disabled((engine.selected ?? engine.filtered.first) == nil)
-                Button("Copy Selected Tweet") {
-                    if let article = engine.selected ?? engine.filtered.first {
-                        engine.copyTweet(article)
-                    }
-                }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-                .disabled({
-                    guard let a = engine.selected ?? engine.filtered.first else { return true }
-                    return a.tweet.isEmpty || a.tweetChars > 280
-                }())
-                Divider()
-                Button("Send Selection to Hermes") {
-                    Task { await engine.sendToHermes() }
-                }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
-                .disabled(engine.agentTestRunning || !engine.hermes.canSend || (engine.selected ?? engine.filtered.first) == nil)
-                Button("Send Selection to OpenClaw") {
-                    Task { await engine.sendToOpenClaw() }
-                }
-                .disabled(engine.agentTestRunning || !engine.openclaw.canSend || (engine.selected ?? engine.filtered.first) == nil)
-                Divider()
-                Button("Reveal Exports") {
-                    engine.revealExports()
-                }
-            }
+            SidebarCommands()
+            ReaderCommands()
         }
 
         Settings {
-            SettingsView()
-                .environmentObject(engine)
-                .preferredColorScheme(settings.appearance.colorScheme)
-                .frame(width: 620, height: 560)
+            Group {
+                if let engine = session.engine {
+                    SettingsView().environmentObject(engine)
+                        .frame(width: 704, height: 590)
+                } else {
+                    Text("Open a WireShadows library to change settings.").padding(36)
+                }
+            }.preferredColorScheme(settings.appearance.colorScheme)
         }
 
-        MenuBarExtra("WireShadows", systemImage: "dot.radiowaves.left.and.right") {
-            Button(engine.isFetching ? "Fetching…" : "Fetch Fresh") {
-                Task { await engine.fetchFresh() }
-            }
-            .disabled(engine.isFetching)
-            Text("\(engine.articles.count) stories displayed")
-            Divider()
-            Button("Open Desk") {
+        MenuBarExtra("WireShadows", systemImage: "dot.radiowaves.left.and.right",
+                     isInserted: $settings.showMenuExtra) {
+            if let engine = session.engine { MenuStatus(engine: engine) }
+            Button("Open WireShadows") {
                 openWindow(id: "desk")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            Button("Quit") { NSApp.terminate(nil) }
+            Divider()
+            Button("Quit WireShadows") { NSApp.terminate(nil) }
+        }
+    }
+}
+
+private struct MenuStatus: View {
+    @ObservedObject var engine: NewsEngine
+
+    var body: some View {
+        Text("\(engine.articles.count) current stories")
+        if let time = engine.lastChecked {
+            Text("Checked \(time.formatted(date: .abbreviated, time: .shortened))")
+        }
+        Button(engine.isFetching ? "Refreshing…" : "Refresh") { Task { await engine.fetchFresh() } }
+            .disabled(engine.isRestoring || engine.isFetching)
+        Divider()
+    }
+}
+
+private struct ReaderCommands: Commands {
+    @FocusedObject private var reader: ReaderModel?
+
+    var body: some Commands {
+        CommandMenu("Reader") {
+            Button("Refresh") { Task { await reader?.engine.fetchFresh() } }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(reader == nil || reader?.engine.isFetching == true || reader?.engine.isRestoring == true)
+            Button("Search Library") { reader?.navigate(.search) }
+                .keyboardShortcut("f", modifiers: .command).disabled(reader == nil)
+            Button("Today") { reader?.navigate(.today) }
+                .keyboardShortcut("1", modifiers: .command).disabled(reader == nil)
+            Button("Following") { reader?.navigate(.following) }
+                .keyboardShortcut("2", modifiers: .command).disabled(reader == nil)
+            Button("Saved") { reader?.navigate(.saved) }
+                .keyboardShortcut("3", modifiers: .command).disabled(reader == nil)
+            Divider()
+            let item = reader?.selected
+            Button("Open Original") { if let item { reader?.engine.openStory(item.article) } }
+                .keyboardShortcut("o", modifiers: .command).disabled(item?.link == nil)
+            Button(item?.saved == true ? "Remove from Saved" : "Save Story") {
+                if let item { reader?.bookmark(item) }
+            }.keyboardShortcut("b", modifiers: .command).disabled(item == nil || reader?.writing == true)
+            Button(item?.unread == false ? "Mark Unread" : "Mark Read") {
+                if let item { reader?.change(item, .read(item.unread)) }
+            }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
+            Button(item?.following == true ? "Unfollow Story" : "Follow Story") {
+                if let item { reader?.change(item, .follow(!item.following)) }
+            }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
+            Divider()
+            Button("Research Library…") { reader?.panel = .library }
+                .keyboardShortcut("l", modifiers: .command).disabled(reader == nil)
+            Button("Edit Story and Drafts…") { if let item { reader?.panel = .editor(item.id) } }
+                .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(item == nil)
+            Button("Copy X Draft") { if let item { reader?.engine.copyTweet(item.article) } }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .disabled(item?.safeLinks != true || item?.article.tweet.isEmpty != false || (item?.article.tweetChars ?? 281) > 280)
+            if let reader, let item, reader.engine.settings.agentsEnabled {
+                Button("Send Selection to Hermes…") { reader.handoff = ReaderHandoff(story: item, agent: .hermes) }
+                    .keyboardShortcut("h", modifiers: [.command, .shift]).disabled(!reader.canSend(.hermes, item: item))
+                Button("Send Selection to OpenClaw…") { reader.handoff = ReaderHandoff(story: item, agent: .openclaw) }
+                    .disabled(!reader.canSend(.openclaw, item: item))
+            }
+            Button("Reveal Exports") { reader?.engine.revealExports() }.disabled(reader == nil)
         }
     }
 }

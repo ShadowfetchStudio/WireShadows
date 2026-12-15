@@ -1,14 +1,17 @@
 """Exercise the real Swift journal through a fresh process for each reader action."""
 from datetime import timedelta
 import json
+import os
 from pathlib import Path
 import sqlite3
+import subprocess
 
 import pytest
 
 from test_worldmonitor import NOW, article, journal_runtime, swift_harness, swift
 from agent_newsbot import recovery
 from agent_newsbot.stories import StoryStore
+from manual import seed_reader
 
 
 @pytest.fixture
@@ -21,6 +24,52 @@ def reader(swift_harness, tmp_path):
 
 
 native = pytest.mark.parametrize("journal_runtime", ["swift"], indirect=True)
+
+
+def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
+    home = tmp_path / "reader-workflow"
+    seed_reader.seed(home)
+    env = dict(os.environ, WIRESHADOWS_HOME=str(home), CFFIXED_USER_HOME=str(tmp_path), HOME=str(tmp_path))
+
+    def run(mode):
+        return json.loads(subprocess.check_output([swift_harness, "reader-workflow", mode], env=env, timeout=35))
+
+    first = run("visit")
+    assert first["current"] == first["carried"] == 12 and first["cache"] == "stale"
+    assert first["saved"] == 3 and first["reports"] == 2 and first["alerts"] == 1
+    assert first["unchangedNotifications"] == 0 and first["updatedNotifications"] == 1
+    assert not any(first[key] for key in ("listening", "auto", "agents", "connector", "error"))
+    assert first["selectionStable"] and first["restored"] and first["empty"]
+    assert first["search"] == [seed_reader.REPORTS[-1][2]]
+    assert first["following"] == [seed_reader.REPORTS[0][2]]
+    assert first["updatedSaved"] == 4
+    second = run("reopen")
+    assert second["saved"] == 4 and second["followed"] == 1 and second["alerts"] == 1
+    assert second["lastRead"] and not second["topRead"]
+    assert not (home / "bridge.token").exists()
+
+
+def test_timeline_boundary_diffs_and_concurrent_revision(tmp_path, swift_harness):
+    path = tmp_path / "stories.sqlite"
+    source = StoryStore(path)
+    for i in range(6):
+        sid = source.ingest([article(summary=f"Release {i}")])[0]["id"]
+
+    def page(cursor="newest"):
+        return swift(swift_harness, "revision-page", path, sid, cursor, 2)
+
+    first = page()
+    assert first["revisions"][0]["diff"]["summary"]["before"] == "Release 3"
+    source.ingest([article(summary="Incoming revision")])
+    second = page(first["earlier"])
+    last = page(second["earlier"])
+    assert last["earlier"] is None
+    assert [[r["story"]["revision"] for r in result["revisions"]]
+            for result in (first, second, last)] == [[5, 6], [3, 4], [1, 2]]
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM events WHERE seq=4")
+    gap = page(7)["revisions"][0]
+    assert gap["history_gap_before"] and not gap["diff"]
 
 
 @native

@@ -1,11 +1,47 @@
 import Foundation
 
-struct FeedSource {
+struct FeedSource: Sendable {
     var url: String
     var label: String
 }
 
+struct RegisteredSource: Identifiable, Hashable, Sendable {
+    let desk: Desk
+    let name: String
+    let address: String
+    let rss: Bool
+
+    var key: String { rss ? "direct:rss:" + desk.rawValue + ":" + address : "direct:" + desk.rawValue }
+    var id: String { SourceHealth.identity(key) }
+    var host: String { URL(string: address)?.host ?? "" }
+    var supportsSourceMute: Bool { rss || desk == .weather || desk == .polymarket }
+    func healthID(city: String, symbols: String) -> String {
+        switch desk {
+        case .weather: return SourceHealth.identity(key + ":" + city)
+        case .markets: return SourceHealth.identity(key + ":" + symbols)
+        default: return id
+        }
+    }
+    var feed: FeedSource? { rss ? FeedSource(url: address, label: name) : nil }
+}
+
 enum FeedRegistry {
+    static let builtIns: [RegisteredSource] = Desk.allCases.flatMap { desk -> [RegisteredSource] in
+        let special: (String, String)
+        switch desk {
+        case .hackerNews: special = ("Hacker News", "https://hacker-news.firebaseio.com/v0/")
+        case .markets: special = ("Yahoo Finance", "https://query1.finance.yahoo.com/v8/finance/chart/")
+        case .weather: special = ("Open-Meteo", "https://api.open-meteo.com/v1/forecast")
+        case .polymarket: special = ("Polymarket", "https://gamma-api.polymarket.com/")
+        default: return feeds(for: desk).map { RegisteredSource(desk: desk, name: $0.label, address: $0.url, rss: true) }
+        }
+        return [RegisteredSource(desk: desk, name: special.0, address: special.1, rss: false)]
+    }
+
+    static func active(_ sources: [RegisteredSource], desks: Set<Desk>, disabled: Set<String>) -> [Desk: [RegisteredSource]] {
+        Dictionary(grouping: sources.filter { desks.contains($0.desk) && !disabled.contains($0.id) }, by: \.desk)
+    }
+
     static func feeds(for desk: Desk) -> [FeedSource] {
         switch desk {
         case .breaking:
