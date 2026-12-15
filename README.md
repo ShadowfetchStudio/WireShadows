@@ -10,7 +10,7 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ![The Today list and article reader with an attributed excerpt, reading controls, timeline and research tools](docs/images/reader.png)
 
-**1.7.0 local candidate** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md)
+**1.7.1 local candidate** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md)
 
 ## Start reading
 
@@ -75,6 +75,7 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | Page down · Page up in the story | Space · ⇧Space |
 | Refresh · Search | ⌘R · ⌘F |
 | Today · Following · Saved · Search | ⌘1 · ⌘2 · ⌘3 · ⌘4 |
+| Review Followed Updates · Mark Update Seen | ⇧⌘2 · ⇧⌘M |
 | First five desks in the sidebar | ⌘5 … ⌘9 |
 | Save story · Open original | ⌘S · ⌘O |
 | Toggle read · Toggle follow | ⇧⌘U · ⇧⌘L |
@@ -88,6 +89,8 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 J and K cross page boundaries. Reader shortcuts yield to text fields and sheets. In the story editor, ⌘S saves changes to the current draft and notes.
 
 Control-click a story and choose **Find Stories from This Publisher** to start a new search across retained coverage. This replaces the current search. The source filter matches part of a publisher name, including contributing reports. **Clear** beside the filter summary keeps your text, scope and quick filters. If nothing matches, **Keep Only Text** searches the retained library again with default filters.
+
+Press **⇧⌘2** to review all followed updates. This clears any existing Following filters. Each story opens on its timeline. **Mark Seen** (⇧⌘M) acknowledges updates through the displayed revision and moves to the next available story in the filtered list. Reading, bookmarking and saved-search alerts keep their separate states. Press **⌘2** to leave update review.
 
 Open **Timeline** to see the newest retained change expanded. Compare earlier and updated excerpts there. A gap means the previous revision is unavailable.
 
@@ -107,6 +110,6 @@ Open **Timeline** to see the newest retained change expanded. Compare earlier an
 
 ## Development
 
-WireShadows 1.7.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
+WireShadows 1.7.1 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

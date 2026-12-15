@@ -1,5 +1,12 @@
 # Changes
 
+## WireShadows 1.7.1 (build 9, local candidate)
+
+- Review followed changes directly in Timeline with ⇧⌘2. Unseen revisions have a text label. Mark Seen (⇧⌘M) acknowledges the displayed revision without clearing saved-search alerts or changing the read mark.
+- See which quick filters are on even without accent color. Review all followed updates from a previously filtered list. The empty view distinguishes completed reviews from a search with no matches.
+- Buffer decoded responses in bounded chunks. Redirects from built-in HTTPS sources use a fresh public request with socket checks. Some proxy-only networks may need a direct feed address. Custom feeds and agent endpoints keep their existing redirect restrictions.
+- No data migration or new dependency. Quit the previous copy before following the [Mac installation instructions](docs/MAC_INSTALL.md). This candidate has no notarization.
+
 ## WireShadows 1.7.0 (build 8, local candidate)
 
 - Keep reading across pages with J and K. Marking a story read in Unread keeps you near the same row. Retry a failed page without losing the current page.
