@@ -518,7 +518,7 @@ final class NewsEngine: ObservableObject {
             options: [.skipsHiddenFiles]
         ) else { return }
         let timestamped = files
-            .filter { $0.lastPathComponent.hasPrefix("agentnewsbot_") && $0.pathExtension == "json" }
+            .filter { $0.lastPathComponent.hasPrefix("wireshadows_") && $0.pathExtension == "json" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
         for old in timestamped.dropFirst(keep) {
             try? FileManager.default.removeItem(at: old)
@@ -579,19 +579,19 @@ final class NewsEngine: ObservableObject {
            let template = try? String(contentsOf: url, encoding: .utf8) {
             return template
                 .replacingOccurrences(of: "http://127.0.0.1:18765", with: bridge.endpoint)
-                .replacingOccurrences(of: "~/Library/Application Support/AgentNewsBot/bridge.token", with: tokenPath)
-                .replacingOccurrences(of: "~/Library/Application\\ Support/AgentNewsBot/bridge.token", with: tokenPath.replacingOccurrences(of: " ", with: "\\ "))
+                .replacingOccurrences(of: "~/Library/Application Support/WireShadows/bridge.token", with: tokenPath)
+                .replacingOccurrences(of: "~/Library/Application\\ Support/WireShadows/bridge.token", with: tokenPath.replacingOccurrences(of: " ", with: "\\ "))
         }
         return """
         ---
-        name: agent-news-bot
-        description: Pull new and updated news from the local Agent News Bot Mac app (RSS, AI, HN, Polymarket, markets, weather) over localhost HTTP.
+        name: wireshadows
+        description: Pull new and updated news from the local WireShadows Mac app (RSS, AI, HN, Polymarket, markets, weather) over localhost HTTP.
         version: \(APIContract.appVersion)
         ---
 
-        # Agent News Bot
+        # WireShadows
 
-        Agent News Bot is a native macOS newsroom. Base URL: \(bridge.endpoint)
+        WireShadows is a native macOS newsroom. Base URL: \(bridge.endpoint)
         Token file (0600): `\(tokenPath)`
         Auth: `Authorization: Bearer $(cat "\(tokenPath)")` (or `X-Agent-Token`).
 
@@ -602,7 +602,7 @@ final class NewsEngine: ObservableObject {
     func installAgentSkills(overwrite: Bool = false) {
         let skill = renderedAgentSkill()
         var installed = 0, preserved = 0, failed = 0
-        for rel in [".hermes/skills/agent-news-bot", ".agents/skills/agent-news-bot"] {
+        for rel in [".hermes/skills/wireshadows", ".agents/skills/wireshadows"] {
             let dest = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(rel, isDirectory: true)
             let file = dest.appendingPathComponent("SKILL.md")
             do {

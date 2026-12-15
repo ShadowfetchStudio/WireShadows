@@ -1,9 +1,9 @@
 import {build} from 'esbuild';
 import {mkdir, copyFile, writeFile, readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-const destination = '../../linux/agent_newsbot/vendor';
+const destination = '../../Resources/vendor';
 await mkdir(destination, {recursive:true});
-// Both shipping engines implement ES2018; omit obsolete core-js v2 polyfills only.
+// JavaScriptCore and the compatibility fixture implement ES2018; omit obsolete core-js v2 polyfills only.
 await build({entryPoints:['entry.js'], bundle:true, format:'iife', globalName:'NewsBotXText', target:'es2018', minify:true,
   outfile: destination + '/twitter-text.js', legalComments:'inline', metafile:true,
   plugins:[{name:'native-es2018', setup(build) { build.onLoad({filter:/\.js$/, namespace:'file'}, async args => {

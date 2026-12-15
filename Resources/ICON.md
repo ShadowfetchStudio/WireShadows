@@ -1,12 +1,5 @@
-# Agent News Bot icon
+# WireShadows icon
 
-Original globe-and-newspaper artwork in the app palette: navy, gold and aqua.
-Created deterministically with AppKit in `draw_icon.swift`, without generated bitmap
-services, external images, fonts or third-party trademarks. Licensed with this
-repository under MIT.
+The checked-in 1024×1024 RGBA master is a new silver W made with the owner's VoiceShadows and ClipShadows icons as visual references. It keeps the monitor, dark glass, red corners and recording light used across the family. Image generation produced the edited artwork. The build derives all ten macOS icon representations from this one file and packages them with iconutil.
 
-`AppIcon-1024.png` is the checked-in master. The build renders the same source and
-converts it into all standard macOS ICNS sizes. The PNG can be used for the Linux
-package and GitHub release artwork. Transparent margins are intentional.
-
-Inspected at 1024, 64 and 32 pixels during the November 27 repair pass. The 256-pixel Linux package asset at `linux/agent_newsbot/resources/app-icon.png` was inspected separately. It is included in the Python package; the Linux service has no desktop GUI.
+The earlier Agent News Bot icon generator is preserved under docs/history/artwork for reference.

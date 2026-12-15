@@ -11,8 +11,8 @@ struct BridgeStatusSnapshot: Sendable {
 final class AgentBridge: @unchecked Sendable {
     private var source: DispatchSourceRead?
     private var fd: Int32 = -1
-    private let queue = DispatchQueue(label: "ai.shadowfetch.agentnewsbot.bridge", attributes: .concurrent)
-    private let listenerQueue = DispatchQueue(label: "ai.shadowfetch.agentnewsbot.listener")
+    private let queue = DispatchQueue(label: "ai.shadowfetch.wireshadows.bridge", attributes: .concurrent)
+    private let listenerQueue = DispatchQueue(label: "ai.shadowfetch.wireshadows.listener")
     private let lifecycle = NSLock()
     private let jobLock = NSLock()
     private let clientSlots = DispatchSemaphore(value: 16)
@@ -174,7 +174,7 @@ final class AgentBridge: @unchecked Sendable {
         let response: (Int, Data)
         if path == "/health" {
             response = method == "GET"
-                ? json(200, ["ok": true, "app": "Agent News Bot", "pid": Int(ProcessInfo.processInfo.processIdentifier), "bridge": endpoint])
+                ? json(200, ["ok": true, "app": "WireShadows", "pid": Int(ProcessInfo.processInfo.processIdentifier), "bridge": endpoint])
                 : json(405, ["error": "method not allowed"])
         } else if !authorized {
             response = json(401, ["error": "bearer token required"])

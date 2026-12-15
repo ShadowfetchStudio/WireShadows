@@ -204,7 +204,7 @@ struct AgentStatus: Equatable {
 
 enum UserAgent {
     static let current =
-        "AgentNewsBot/\(APIContract.appVersion) (+https://github.com/ShadowfetchStudio/agent-news-bot; Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+        "WireShadows/\(APIContract.appVersion) (Macintosh; Apple Silicon; +https://github.com/ShadowfetchStudio)"
 }
 
 struct ConditionalResponse {

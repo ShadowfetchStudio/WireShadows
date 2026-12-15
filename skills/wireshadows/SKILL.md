@@ -1,17 +1,17 @@
 ---
-name: agent-news-bot
-description: Pull new and updated news from the local Agent News Bot Mac app (RSS, AI, HN, Polymarket, markets, weather) over localhost HTTP.
-version: 1.4.0
+name: wireshadows
+description: Pull new and updated news from the local WireShadows Mac app (RSS, AI, HN, Polymarket, markets, weather) over localhost HTTP.
+version: 1.5.0
 ---
 
-# Agent News Bot
+# WireShadows
 
-Agent News Bot is a native macOS newsroom. It keeps a local SQLite freshness ledger (with 30-day retention, `ETag`/`If-Modified-Since` RSS caching, and conservative equivalent-wording grouping) and exposes a repeatable fresh snapshot plus a durable story/event journal.
+WireShadows is a native macOS newsroom. It keeps a local SQLite freshness ledger (with 30-day retention, `ETag`/`If-Modified-Since` RSS caching, and conservative equivalent-wording grouping) and exposes a repeatable fresh snapshot plus a durable story/event journal.
 
-Use **Settings → Agent bridge → Install agent skills** (or **Update existing skills…** to refresh older copies) to create descriptors at `~/.hermes/skills/agent-news-bot/SKILL.md` and `~/.agents/skills/agent-news-bot/SKILL.md` referencing the `0600` token file (never embedding the raw token in plaintext):
+Use **Settings → Agents & Bridge → Install agent skills** (or **Update existing skills…** to refresh older copies) to create descriptors at `~/.hermes/skills/wireshadows/SKILL.md` and `~/.agents/skills/wireshadows/SKILL.md` referencing the `0600` token file (never embedding the raw token in plaintext):
 
 ```text
-~/Library/Application Support/AgentNewsBot/bridge.token
+~/Library/Application Support/WireShadows/bridge.token
 ```
 
 ## Default endpoints
@@ -39,7 +39,7 @@ Use **Settings → Agent bridge → Install agent skills** (or **Update existing
 - `GET http://127.0.0.1:18765/v1/status`
 - `POST http://127.0.0.1:18765/v1/fetch`
 
-Header: `Authorization: Bearer $(cat ~/Library/Application\ Support/AgentNewsBot/bridge.token)` (or `X-Agent-Token`).
+Header: `Authorization: Bearer $(cat ~/Library/Application\ Support/WireShadows/bridge.token)` (or `X-Agent-Token`).
 
 Do not invent URLs. Use `tweet` and `hashtags` when drafting social posts. Never print the bearer token in public channels.
 

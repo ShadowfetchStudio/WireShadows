@@ -17,7 +17,7 @@ import pytest
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "linux"))
+sys.path.insert(0, str(ROOT / "tests/reference"))
 from agent_newsbot import worldmonitor, engine, server
 from agent_newsbot.stories import StoryStore
 from agent_newsbot.store import FreshnessStore
@@ -170,7 +170,7 @@ def swift_harness(tmp_path_factory):
     dest = tmp_path_factory.mktemp("swift") / "integration-harness"
     files = ["Models", "SourceHealth", "APIContract", "HTTPTransport", "SnapshotWriter", "BridgeCredential", "ConsumerStore", "RetentionStore", "AlertStore", "LibraryStore", "GroupRepairStore", "EditorialBrief", "ResearchPackage", "AgentProcess", "HermesClient", "OpenClawClient", "Coverage", "SnapshotPolicy", "Freshness", "Hashtagger", "XText", "StoryStore", "StorageStore", "WorldMonitorClient", "AgentBridge", "MarketsClient", "SkillInstaller", "SettingsStore", "Paths", "RSSClient", "Feeds"]
     subprocess.run(["swiftc", *[str(ROOT / f"Sources/{f}.swift") for f in files], str(ROOT / "tests/IntegrationHarness.swift"), "-o", str(dest)], check=True, capture_output=True)
-    shutil.copyfile(ROOT / "linux/agent_newsbot/vendor/twitter-text.js", dest.parent / "twitter-text.js")
+    shutil.copyfile(ROOT / "Resources/vendor/twitter-text.js", dest.parent / "twitter-text.js")
     return dest
 
 
@@ -519,7 +519,7 @@ def test_swift_market_checkpoint_and_skill_preservation(swift_harness, tmp_path)
     a = article(); a["desk"] = "markets"; a["extra"] = {"symbol": "BBB"}
     data = tmp_path / "articles.json"; data.write_text(json.dumps([a]))
     assert swift(swift_harness, "market-checkpoints", data)["symbols"] == ["BBB"]
-    skill = tmp_path / "skills/agent-news-bot/SKILL.md"
+    skill = tmp_path / "skills/wireshadows/SKILL.md"
     assert swift(swift_harness, "skill-install", skill, "custom first content")["installed"]
     assert not swift(swift_harness, "skill-install", skill, "replacement")["installed"]
     assert skill.read_text() == "custom first content"
@@ -1113,11 +1113,11 @@ def test_independent_desk_caps_preserve_shared_membership(runtime, limit, reques
 
 
 def test_native_isolated_app_paths_and_credentials(swift_harness, tmp_path):
-    env = dict(os.environ, AGENT_NEWSBOT_HOME=str(tmp_path / "isolated"))
+    env = dict(os.environ, WIRESHADOWS_HOME=str(tmp_path / "isolated"))
     first = json.loads(subprocess.check_output([str(swift_harness), "paths"], env=env))
     assert first["support"] == str(tmp_path / "isolated")
-    assert first["bundle"].startswith("ai.shadowfetch.agentnewsbot.test.")
-    env["AGENT_NEWSBOT_HOME"] = str(tmp_path / "other")
+    assert first["bundle"].startswith("ai.shadowfetch.wireshadows.test.")
+    env["WIRESHADOWS_HOME"] = str(tmp_path / "other")
     second = json.loads(subprocess.check_output([str(swift_harness), "paths"], env=env))
     assert second["bundle"] != first["bundle"]
 
@@ -1315,7 +1315,7 @@ def test_library_files_export_private_and_no_overwrite(journal_runtime, tmp_path
 
 def test_library_cli_from_other_directory_and_conflict(tmp_path):
     home = tmp_path / 'news data'
-    env = dict(os.environ, AGENT_NEWSBOT_HOME=str(home), PYTHONPATH=str(ROOT / 'linux'))
+    env = dict(os.environ, AGENT_NEWSBOT_HOME=str(home), PYTHONPATH=str(ROOT / 'tests/reference'))
     def cli(*args):
         return subprocess.run([sys.executable, '-m', 'agent_newsbot', *args], cwd=tmp_path,
                               env=env, text=True, capture_output=True, timeout=20)
@@ -1811,7 +1811,7 @@ def test_group_repair_http_contract_and_retired_export(runtime, request, tmp_pat
             # Installed-style CLI talks to the same service and reads a durable receipt.
             merge = repair_request(journal, receipt["after"][1]["id"], "merge", "merge-api", target_id=original["id"])
             changefile = tmp_path / "repair.json"; changefile.write_text(json.dumps(merge))
-            env = dict(os.environ, PYTHONPATH=str(ROOT / "linux"), AGENT_NEWSBOT_HOME=str(tmp_path), AGENT_NEWSBOT_PORT=str(httpd.server_port))
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "tests/reference"), AGENT_NEWSBOT_HOME=str(tmp_path), AGENT_NEWSBOT_PORT=str(httpd.server_port))
             cli = subprocess.run([sys.executable, "-m", "agent_newsbot", "repairs", "--changes", str(changefile)], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=15)
             assert cli.returncode == 0, cli.stderr
             assert json.loads(cli.stdout)["repair"]["operation_id"] == "merge-api"
@@ -1867,7 +1867,7 @@ def test_versioned_capabilities_and_error_contract(runtime,request,tmp_path,monk
         headers={'Authorization':'Bearer '+token}
         expected=capabilities();expected['implementation']=runtime
         if runtime == 'swift':
-            expected['app_version'] = '1.4.0'
+            expected['app_version'] = '1.5.0'
         response=requests.get(base+'/v1/capabilities',headers=headers,timeout=5)
         assert response.status_code==200 and response.json()==expected
         assert requests.get(base+'/v1/capabilities',headers={'X-Agent-Token':token},timeout=5).json()==expected
@@ -1925,10 +1925,10 @@ def test_versioned_capabilities_and_error_contract(runtime,request,tmp_path,monk
 def test_capability_app_version_matches_packaged_versions():
     import re
     from agent_newsbot.api_contract import APP_VERSION
-    assert APP_VERSION == re.search(r'^version = "([^"]+)"', (ROOT/'linux/pyproject.toml').read_text(), re.M)[1]
+    assert APP_VERSION == re.search(r'^version = "([^"]+)"', (ROOT/'tests/reference/historical/pyproject.toml.txt').read_text(), re.M)[1]
     mac_version = re.search(r'static let appVersion = "([^"]+)"', (ROOT/'Sources/APIContract.swift').read_text())[1]
     assert mac_version == re.search(r'CFBundleShortVersionString</key><string>([^<]+)', (ROOT/'build.sh').read_text())[1]
-    assert mac_version == re.search(r'^version:\s*(\S+)', (ROOT/'skills/agent-news-bot/SKILL.md').read_text(), re.M)[1]
+    assert mac_version == re.search(r'^version:\s*(\S+)', (ROOT/'skills/wireshadows/SKILL.md').read_text(), re.M)[1]
 
 
 def test_setup_migration_preserves_existing_choices_and_pending_restart(swift_harness):
@@ -1967,7 +1967,7 @@ def test_connection_configuration_rejected_before_network(swift_harness,url,vari
 
 def test_worldmonitor_cli_test_without_ingestion(tmp_path):
     with provider({"categories": {}}) as (url,calls):
-        env=dict(os.environ, PYTHONPATH=str(ROOT/"linux"), AGENT_NEWSBOT_HOME=str(tmp_path),
+        env=dict(os.environ, PYTHONPATH=str(ROOT/"tests/reference"), AGENT_NEWSBOT_HOME=str(tmp_path),
                  AGENT_NEWSBOT_WORLDMONITOR_URL=url, AGENT_NEWSBOT_WORLDMONITOR_KEY="fixture-secret")
         result=subprocess.run([sys.executable,"-m","agent_newsbot","test-worldmonitor"],env=env,cwd=tmp_path,capture_output=True,text=True,timeout=25)
         assert result.returncode == 0,result.stderr
@@ -2084,7 +2084,7 @@ def test_editorial_brief_http_contract(runtime, request, tmp_path, monkeypatch):
 
 def test_editorial_brief_cli_uses_retained_journal_only(tmp_path):
     journal=StoryStore(tmp_path/'stories.sqlite'); row=journal.ingest([article()])[0]
-    env=dict(os.environ,AGENT_NEWSBOT_HOME=str(tmp_path),PYTHONPATH=str(ROOT/'linux'))
+    env=dict(os.environ,AGENT_NEWSBOT_HOME=str(tmp_path),PYTHONPATH=str(ROOT/'tests/reference'))
     result=subprocess.run([sys.executable,'-m','agent_newsbot','brief',row['id']],env=env,cwd='/tmp',capture_output=True,text=True)
     assert result.returncode == 0, result.stderr
     brief=json.loads(result.stdout)

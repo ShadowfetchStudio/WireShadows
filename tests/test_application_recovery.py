@@ -169,13 +169,13 @@ def test_archive_changes_during_restore_rejected(inputs,tmp_path,monkeypatch):
 
 def test_cli_and_packaged_helper_work_without_dependencies_or_valid_runtime_config(inputs,tmp_path):
     home,config,exports,_=inputs
-    env=dict(os.environ,PYTHONPATH=str(ROOT/'linux'),AGENT_NEWSBOT_CONFIG='/missing/intentional')
+    env=dict(os.environ,PYTHONPATH=str(ROOT/'tests/reference'),AGENT_NEWSBOT_CONFIG='/missing/intentional')
     cmd=[sys.executable,'-S','-m','agent_newsbot','backup-application','--home',str(home),'--config',str(config),
          '--platform','linux','--exports','snapshots='+str(exports),'--writers-stopped','--destination',str(tmp_path/'archive')]
     result=subprocess.run(cmd,cwd=tmp_path,env=env,capture_output=True,text=True)
     assert result.returncode==0,result.stderr
     assert 'private-config-secret' not in result.stdout+result.stderr
-    standalone=subprocess.run([sys.executable,'-S',str(ROOT/'linux/agent_newsbot/application_recovery.py'),
+    standalone=subprocess.run([sys.executable,'-S',str(ROOT/'tools/recovery/application_recovery.py'),
                                'restore-application','--backup',str(tmp_path/'archive'),'--destination',str(tmp_path/'recovered')],
                               cwd=tmp_path,env=env,capture_output=True,text=True)
     assert standalone.returncode==0,standalone.stderr
@@ -218,7 +218,7 @@ def test_verifier_rejects_linked_archive_directory(inputs,tmp_path):
 
 def test_cli_requires_explicit_exports_scope_and_unique_labels(inputs,tmp_path):
     home,config,exports,_=inputs
-    base=[sys.executable,'-S',str(ROOT/'linux/agent_newsbot/application_recovery.py'),'backup-application',
+    base=[sys.executable,'-S',str(ROOT/'tools/recovery/application_recovery.py'),'backup-application',
           '--home',str(home),'--config',str(config),'--platform','linux','--destination',str(tmp_path/'archive'),'--writers-stopped']
     assert subprocess.run(base,capture_output=True).returncode==2
     result=subprocess.run(base+['--exports','a='+str(exports),'--exports','a='+str(exports)],capture_output=True)

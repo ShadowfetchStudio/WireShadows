@@ -33,7 +33,7 @@ import Security
         }
         if args[1] == "setup-policy" {
             let values = await MainActor.run { () -> [String: Any] in
-                let name = "ai.shadowfetch.agentnewsbot.setup-test." + UUID().uuidString
+                let name = "ai.shadowfetch.wireshadows.setup-test." + UUID().uuidString
                 let defaults = UserDefaults(suiteName: name)!
                 defer { defaults.removePersistentDomain(forName: name) }
                 let fresh = SettingsStore(defaults: defaults)

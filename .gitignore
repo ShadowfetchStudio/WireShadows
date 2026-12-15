@@ -12,3 +12,14 @@ node_modules/
 
 dist/
 *.egg-info/
+
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.sqlite3
+bridge.token
+.bridge-token-*
+*.xcuserstate
+*.dSYM/

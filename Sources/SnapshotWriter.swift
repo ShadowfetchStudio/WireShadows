@@ -27,7 +27,7 @@ enum SnapshotWriter {
         } else if errno != ENOENT { throw Failure.io(errno) }
         let identifier = UUID().uuidString
         let temporary = directory.appendingPathComponent(".snapshot-\(identifier)")
-        let archive = directory.appendingPathComponent("agentnewsbot_\(Int(Date().timeIntervalSince1970))_\(identifier).json")
+        let archive = directory.appendingPathComponent("wireshadows_\(Int(Date().timeIntervalSince1970))_\(identifier).json")
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { throw Failure.io(errno) }
         defer { close(descriptor); unlink(temporary.path) }

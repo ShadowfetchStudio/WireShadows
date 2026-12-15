@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 @main
-struct AgentNewsBotApp: App {
+struct WireShadowsApp: App {
     @ObservedObject private var engine = NewsEngine.shared
     @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.openWindow) private var openWindow
@@ -12,7 +12,7 @@ struct AgentNewsBotApp: App {
     }
 
     var body: some Scene {
-        Window("Agent News Bot", id: "desk") {
+        Window("WireShadows", id: "desk") {
             ContentView()
                 .environmentObject(engine)
                 .preferredColorScheme(settings.appearance.colorScheme)
@@ -89,7 +89,7 @@ struct AgentNewsBotApp: App {
                 .frame(width: 620, height: 560)
         }
 
-        MenuBarExtra("Agent News Bot", systemImage: "dot.radiowaves.left.and.right") {
+        MenuBarExtra("WireShadows", systemImage: "dot.radiowaves.left.and.right") {
             Button(engine.isFetching ? "Fetching…" : "Fetch Fresh") {
                 Task { await engine.fetchFresh() }
             }

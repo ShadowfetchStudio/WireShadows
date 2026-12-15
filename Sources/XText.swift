@@ -5,7 +5,7 @@ import CryptoKit
 // JavaScriptCore is built into macOS. Only the pinned bundled parser is evaluated.
 // The serial queue confines the context and all JSValue accesses to one executor.
 enum XText {
-    private static let queue = DispatchQueue(label: "ai.shadowfetch.newsbot.xtext")
+    private static let queue = DispatchQueue(label: "ai.shadowfetch.wireshadows.xtext")
     private static let pinnedSHA256 = "d78527672d77392b1f8c342f9e774102910dc719ae2e4fb3c27df7af70310cf5"
     private static var context: JSContext?
     enum Failure: Error { case missingParser, invalidDraft }

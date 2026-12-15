@@ -169,14 +169,14 @@ def test_old_v1_archive_still_recovers(journal,tmp_path):
 def test_private_cli_works_without_dependencies_or_config(journal,tmp_path):
     store,_=journal; acknowledge_all(store)
     plan_path=tmp_path/'plan.json'
-    env=dict(os.environ,PYTHONPATH=str(ROOT/'linux'),AGENT_NEWSBOT_CONFIG='/missing/config')
+    env=dict(os.environ,PYTHONPATH=str(ROOT/'tests/reference'),AGENT_NEWSBOT_CONFIG='/missing/config')
     command=[sys.executable,'-S','-m','agent_newsbot']
     result=subprocess.run(command+['retention-plan','--home',str(store.path.parent),'--before',BEFORE,'--output',str(plan_path)],env=env,capture_output=True,text=True)
     assert result.returncode==0,result.stderr
     assert plan_path.stat().st_mode & 0o777==0o600
     assert subprocess.run(command+['retention-plan','--home',str(store.path.parent),'--before',BEFORE,'--output',str(plan_path)],env=env,capture_output=True).returncode==1
     recovery.backup(store.path.parent,tmp_path/'archive')
-    result=subprocess.run([sys.executable,'-S',str(ROOT/'linux/agent_newsbot/maintenance.py'),'prune-history','--home',str(store.path.parent),'--plan',str(plan_path),'--backup',str(tmp_path/'archive')],env=env,capture_output=True,text=True)
+    result=subprocess.run([sys.executable,'-S',str(ROOT/'tools/recovery/maintenance.py'),'prune-history','--home',str(store.path.parent),'--plan',str(plan_path),'--backup',str(tmp_path/'archive')],env=env,capture_output=True,text=True)
     assert result.returncode==0,result.stderr
     assert json.loads(result.stdout)['pruned_count']==6
 

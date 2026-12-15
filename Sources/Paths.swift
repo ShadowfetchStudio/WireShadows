@@ -2,22 +2,22 @@ import Foundation
 import Darwin
 
 enum AppPaths {
-    static let appName = "Agent News Bot"
+    static let appName = "WireShadows"
     static var bundleId: String {
-        if let home = ProcessInfo.processInfo.environment["AGENT_NEWSBOT_HOME"], !home.isEmpty {
+        if let home = ProcessInfo.processInfo.environment["WIRESHADOWS_HOME"], !home.isEmpty {
             // Isolated app runs must not share user preferences or Keychain accounts with production.
-            return "ai.shadowfetch.agentnewsbot.test." + String(home.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 16)
+            return "ai.shadowfetch.wireshadows.test." + String(home.utf8.reduce(UInt64(14695981039346656037)) { ($0 ^ UInt64($1)) &* 1099511628211 }, radix: 16)
         }
-        return "ai.shadowfetch.agentnewsbot"
+        return "ai.shadowfetch.wireshadows"
     }
 
     static var support: URL {
         let url: URL
-        if let home = ProcessInfo.processInfo.environment["AGENT_NEWSBOT_HOME"], !home.isEmpty {
+        if let home = ProcessInfo.processInfo.environment["WIRESHADOWS_HOME"], !home.isEmpty {
             url = URL(fileURLWithPath: home, isDirectory: true)
         } else {
             url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("AgentNewsBot", isDirectory: true)
+                .appendingPathComponent("WireShadows", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return url

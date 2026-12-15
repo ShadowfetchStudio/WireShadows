@@ -1,75 +1,124 @@
 #!/usr/bin/env python3
-"""Package a clean, matching native build and tracked Linux/source installer; never upload."""
+"""Package one clean, signed WireShadows build locally. Never publishes."""
 import argparse
-import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
 import plistlib
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
+import zipfile
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "build" / "WireShadows.app"
+RESOURCES = {
+    "AppIcon.icns", "SKILL.md", "BuildInfo.json", "LICENSE.txt", "twitter-text.js",
+    "twitter-text-LICENSE.txt", "punycode-LICENSE.txt", "twemoji-parser-LICENSE.txt",
+    "recovery.py", "application_recovery.py", "maintenance.py", "retention.py",
+    "RESEARCH_RECOVERY.md", "APPLICATION_RECOVERY.md", "HISTORY_RETENTION.md",
+    "SAVED_SEARCH_ALERTS.md", "OPERATIONS.md",
+}
 
 
 def run(*args):
-    return subprocess.check_output(args,cwd=ROOT,text=True).strip()
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
 def digest(path):
-    h=hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda:stream.read(1024*1024),b''):h.update(chunk)
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
     return h.hexdigest()
 
 
+def verify_bundle(app, commit):
+    root = app / "Contents"
+    expected = {"Contents/" + name for name in (
+        "MacOS/WireShadows", "Info.plist", "_CodeSignature/CodeResources")}
+    expected.update("Contents/Resources/" + name for name in RESOURCES)
+    found = set()
+    for path in app.rglob("*"):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError("linked or unexpected file in bundle")
+        relative = path.relative_to(app).as_posix()
+        if path.is_dir():
+            if not any(item.startswith(relative + "/") for item in expected):
+                raise ValueError("unexpected directory in bundle")
+        else:
+            found.add(relative)
+    if expected != found:
+        raise ValueError("bundle contents differ from the release allowlist")
+    plist = plistlib.loads((root / "Info.plist").read_bytes())
+    version = plist["CFBundleShortVersionString"]
+    if (not re.fullmatch(r"\d+\.\d+\.\d+", version)
+            or plist["CFBundleIdentifier"] != "ai.shadowfetch.wireshadows"
+            or plist["CFBundleExecutable"] != "WireShadows"
+            or plist["LSMinimumSystemVersion"] != "14.0"):
+        raise ValueError("invalid bundle identity or deployment target")
+    metadata = json.loads((root / "Resources/BuildInfo.json").read_text())
+    if metadata["source_commit"] != commit or metadata["source_dirty"] is not False:
+        raise ValueError("rebuild this clean commit before packaging")
+    if metadata["architecture"] != "arm64" or run("lipo", "-archs", root / "MacOS/WireShadows") != "arm64":
+        raise ValueError("expected a single arm64 executable")
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+    signature = subprocess.run(["codesign", "-dv", "--verbose=4", app],
+                               text=True, capture_output=True, check=True).stderr
+    signing = "ad-hoc" if "Signature=adhoc" in signature else "identity"
+    if signing != metadata["signing"]:
+        raise ValueError("signing metadata mismatch")
+    return dict(version=version, source_commit=commit,
+                mac=dict(architecture="arm64", minimum_macos="14.0", signing=signing, notarized=False))
+
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,required=True,help='New artifact directory outside build/')
-    args=parser.parse_args();out=args.output.absolute()
-    if out.exists():parser.error('output already exists; use a new directory')
-    if (ROOT/'build').resolve() in out.resolve().parents:parser.error('output cannot be inside build/')
-    if run('git','status','--porcelain'):parser.error('commit or remove working-tree changes before packaging')
-    commit=run('git','rev-parse','HEAD')
-    app=ROOT/'build/Agent News Bot.app'
-    info=plistlib.loads((app/'Contents/Info.plist').read_bytes());version=info['CFBundleShortVersionString']
-    if not re.fullmatch(r'\d+\.\d+\.\d+',version):parser.error('invalid bundle version')
-    metadata=json.loads((app/'Contents/Resources/BuildInfo.json').read_text())
-    if metadata['source_commit']!=commit or metadata['source_dirty'] is not False:parser.error('rebuild this clean commit before packaging')
-    if metadata['architecture']!='arm64':parser.error('this release recipe packages the validated Apple Silicon build only')
-    subprocess.run(['codesign','--verify','--deep','--strict',str(app)],check=True)
-    if run('lipo','-archs',str(app/'Contents/MacOS'/info['CFBundleExecutable']))!='arm64':parser.error('unexpected executable architecture')
-    linux_version=re.search(r'^version = "([^"]+)"',(ROOT/'linux/pyproject.toml').read_text(),re.M).group(1)
-    if linux_version!=version:parser.error('Mac and Python versions differ')
-    out.mkdir(parents=True);marker=out/'INCOMPLETE';marker.write_text('Do not publish until packaging succeeds.\n')
-    release_info=dict(version=version,source_commit=commit,mac=dict(architecture='arm64',minimum_macos='14.0',signing='ad-hoc',notarized=False),
-                      linux=dict(kind='source installer',minimum_python='3.10',service='systemd',network_required_for_dependencies=True))
-    manifest=json.dumps(release_info,indent=2)+'\n'
-    with tempfile.TemporaryDirectory(prefix='.stage-',dir=out) as temporary:
-        temp=Path(temporary);folder=temp/f'AgentNewsBot-{version}-macos-arm64-ad-hoc';folder.mkdir()
-        subprocess.run(['ditto',str(app),str(folder/app.name)],check=True)
-        shutil.copyfile(ROOT/'docs/MAC_INSTALL.md',folder/'READ-ME-FIRST.md')
-        shutil.copyfile(ROOT/'LICENSE',folder/'LICENSE')
-        (folder/'RELEASE-INFO.json').write_text(manifest)
-        subprocess.run(['ditto','-c','-k','--sequesterRsrc','--keepParent',str(folder),str(out/(folder.name+'.zip'))],check=True)
-        tar_path=temp/'source.tar';prefix=f'agent-news-bot-{version}/'
-        with tar_path.open('wb') as handle:subprocess.run(['git','archive','--format=tar','--prefix='+prefix,commit],stdout=handle,cwd=ROOT,check=True)
-        # Metadata is generated from the verified source commit, never from the user home.
-        with tarfile.open(tar_path,'a') as archive:
-            data=manifest.encode();entry=tarfile.TarInfo(prefix+'RELEASE-INFO.json');entry.size=len(data);entry.mode=0o644
-            archive.addfile(entry,io.BytesIO(data))
-        with tar_path.open('rb') as source,(out/f'AgentNewsBot-{version}-linux-source-installer.tar.gz').open('wb') as target:
-            with gzip.GzipFile(filename='',mode='wb',fileobj=target,mtime=0) as gz:shutil.copyfileobj(source,gz)
-    shutil.copyfile(ROOT/'Resources/AppIcon-1024.png',out/'AgentNewsBot-icon.png')
-    (out/'RELEASE-INFO.json').write_text(manifest)
-    assets=sorted(p for p in out.iterdir() if p.is_file() and p!=marker)
-    (out/'SHA256SUMS').write_text(''.join(f'{digest(p)}  {p.name}\n' for p in assets))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True, help="New directory outside build/")
+    out = parser.parse_args().output.absolute()
+    if out.exists() or out.is_symlink() or (ROOT / "build").resolve() in out.resolve().parents:
+        parser.error("choose a new directory outside build/")
+    if run("git", "status", "--porcelain"):
+        parser.error("commit working-tree changes and rebuild before packaging")
+    commit = run("git", "rev-parse", "HEAD")
+    try:
+        info = verify_bundle(APP, commit)
+    except ValueError as error:
+        parser.error(str(error))
+    manifest = json.dumps(info, indent=2) + "\n"
+    out.mkdir(parents=True)
+    marker = out / "INCOMPLETE"
+    marker.write_text("Do not distribute until verified.\n")
+    with tempfile.TemporaryDirectory(prefix=".stage-", dir=out) as temporary:
+        temp = Path(temporary)
+        folder = temp / f"WireShadows-{info['version']}-macos-arm64-{info['mac']['signing']}"
+        folder.mkdir()
+        subprocess.run(["ditto", "--norsrc", APP, folder / APP.name], check=True)
+        shutil.copyfile(ROOT / "docs/MAC_INSTALL.md", folder / "READ-ME-FIRST.md")
+        shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE")
+        (folder / "RELEASE-INFO.json").write_text(manifest)
+        archive = out / (folder.name + ".zip")
+        subprocess.run(["ditto", "-c", "-k", "--norsrc", "--keepParent", folder, archive], check=True)
+        with zipfile.ZipFile(archive) as bundle:
+            if bundle.testzip() is not None:
+                raise ValueError("ZIP integrity check failed")
+            actual = {i.filename for i in bundle.infolist() if not i.is_dir()}
+            expected = {p.relative_to(temp).as_posix() for p in folder.rglob("*") if p.is_file()}
+            if actual != expected:
+                raise ValueError("unexpected ZIP contents")
+        check = temp / "unpacked"
+        subprocess.run(["ditto", "-x", "-k", archive, check], check=True)
+        if verify_bundle(check / folder.name / APP.name, commit) != info:
+            raise ValueError("extracted app differs from verified build")
+    shutil.copyfile(ROOT / "Resources/AppIcon-1024.png", out / "WireShadows-icon.png")
+    (out / "RELEASE-INFO.json").write_text(manifest)
+    assets = sorted(p for p in out.iterdir() if p.is_file() and p != marker)
+    (out / "SHA256SUMS").write_text("".join(f"{digest(p)}  {p.name}\n" for p in assets))
     marker.unlink()
-    print(json.dumps(dict(directory=str(out),source_commit=commit,assets=[p.name for p in assets]+['SHA256SUMS']),indent=2))
+    print(json.dumps(dict(directory=str(out), source_commit=commit,
+                          assets=[p.name for p in assets] + ["SHA256SUMS"]), indent=2))
 
 
-if __name__=='__main__':main()
+if __name__ == "__main__":
+    main()

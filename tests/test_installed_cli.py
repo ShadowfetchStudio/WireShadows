@@ -10,14 +10,14 @@ import subprocess
 import sys
 import pytest
 ROOT=Path(__file__).resolve().parents[1]
-spec=importlib.util.spec_from_file_location('installer',ROOT/'linux/installer.py')
+spec=importlib.util.spec_from_file_location('installer',ROOT/'tests/reference/installer.py')
 installer=importlib.util.module_from_spec(spec); spec.loader.exec_module(installer)
 
 
 def test_installer_wrapper_finds_package_and_service_state(tmp_path):
     prefix=tmp_path/'prefix with spaces'; state=tmp_path/'service state'
     release=prefix/'releases/one'; release.mkdir(parents=True); state.mkdir()
-    shutil.copytree(ROOT/'linux/agent_newsbot',release/'agent_newsbot')
+    shutil.copytree(ROOT/'tests/reference/agent_newsbot',release/'agent_newsbot')
     (release/'.venv/bin').mkdir(parents=True)
     interpreter=release/'.venv/bin/python'
     interpreter.write_text('#!/bin/sh\nexport PYTHONPATH='+shlex.quote(str(release))+'\nexec '+shlex.quote(sys.executable)+' "$@"\n'); interpreter.chmod(0o755)

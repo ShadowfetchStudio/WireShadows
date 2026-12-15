@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "linux"))
+sys.path.insert(0, str(REPO_ROOT / "tests/reference"))
 
 from agent_newsbot import config, hashtags, server, store  # noqa: E402
 
@@ -135,7 +135,7 @@ def test_http_bridge_auth_filtering_and_validation(tmp_path: Path, monkeypatch: 
 
 
 def test_swift_and_python_rss_feeds_stay_in_sync() -> None:
-    """Ensure Sources/Feeds.swift and linux/agent_newsbot/config.py define identical feed URLs."""
+    """Ensure Sources/Feeds.swift and tests/reference/agent_newsbot/config.py define identical feed URLs."""
     swift_src = (REPO_ROOT / "Sources" / "Feeds.swift").read_text(encoding="utf-8")
     swift_urls = set(re.findall(r'url:\s*"([^"]+)"', swift_src))
     py_urls = {url for feeds in config.RSS_FEEDS.values() for url, _ in feeds}
@@ -143,7 +143,7 @@ def test_swift_and_python_rss_feeds_stay_in_sync() -> None:
 
 
 def test_no_stale_personal_repo_url() -> None:
-    for rel in ("Sources/Models.swift", "linux/agent_newsbot/config.py"):
+    for rel in ("Sources/Models.swift", "tests/reference/agent_newsbot/config.py"):
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "Realbobcorbin" not in text
-        assert "ShadowfetchStudio/agent-news-bot" in text
+        assert ("github.com/ShadowfetchStudio)" if rel.startswith("Sources/") else "ShadowfetchStudio/agent-news-bot") in text

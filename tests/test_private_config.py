@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import sys
 import pytest
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'linux'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests/reference'))
 from agent_newsbot.private_config import load_private_config
 
 

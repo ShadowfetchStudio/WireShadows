@@ -191,7 +191,7 @@ def test_alerts_http_contract(runtime,request,tmp_path,monkeypatch):
 def test_alerts_cli_preserves_subscription_and_unread(tmp_path):
     home=tmp_path/'home';store=StoryStore(home/'stories.sqlite')
     command=tmp_path/'change.json';command.write_text(json.dumps(dict(action='subscribe',name='Lunar',filters={},expected_version=0,enabled=True)))
-    env=dict(os.environ,PYTHONPATH=str(ROOT/'linux'),AGENT_NEWSBOT_HOME=str(home))
+    env=dict(os.environ,PYTHONPATH=str(ROOT/'tests/reference'),AGENT_NEWSBOT_HOME=str(home))
     process=subprocess.run([sys.executable,'-m','agent_newsbot','alerts','--changes',str(command)],env=env,capture_output=True,text=True)
     assert process.returncode==0,process.stderr
     store.ingest([article()])

@@ -153,10 +153,10 @@ def test_bounds_and_deadline_interrupt_snapshot(home, tmp_path):
 def test_recovery_runs_without_site_packages_or_valid_runtime_config(home, tmp_path):
     path, _, _ = home
     env = dict(os.environ, AGENT_NEWSBOT_CONFIG=str(tmp_path / "missing.env"))
-    script = ROOT / "linux/agent_newsbot/recovery.py"
+    script = ROOT / "tools/recovery/recovery.py"
     standalone = subprocess.run([sys.executable, "-S", str(script), "backup", "--home", str(path), "--destination", str(tmp_path / "archive")], env=env, capture_output=True, text=True)
     assert standalone.returncode == 0, standalone.stderr
-    cli = subprocess.run([sys.executable, "-S", "-m", "agent_newsbot", "verify-backup", "--backup", str(tmp_path / "archive")], env=dict(env, PYTHONPATH=str(ROOT / "linux")), capture_output=True, text=True)
+    cli = subprocess.run([sys.executable, "-S", "-m", "agent_newsbot", "verify-backup", "--backup", str(tmp_path / "archive")], env=dict(env, PYTHONPATH=str(ROOT / "tests/reference")), capture_output=True, text=True)
     assert cli.returncode == 0, cli.stderr
     assert json.loads(cli.stdout)["format"] == recovery.FORMAT
 

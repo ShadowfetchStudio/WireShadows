@@ -27,7 +27,6 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in sorted(recovery_commands | maintenance_commands | application_commands):
         sub.add_parser(name, help=("Explicit research maintenance; use " if name in maintenance_commands else "Research recovery into a new folder; use ") + name + " --help")
-    sub.add_parser("serve", help="Run the localhost API and periodic fetch loop")
     sub.add_parser("fetch", help="Run one fresh fetch and print JSON")
     sub.add_parser("test-worldmonitor", help="Test configured World Monitor access without saving stories (reads one digest)")
     sub.add_parser("source-health", help="Read persistent source health and next-retry times without fetching")
@@ -61,12 +60,6 @@ def main(argv: list[str] | None = None) -> int:
     os.umask(0o077)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-
-    if args.cmd == "serve":
-        from .server import serve
-
-        serve()
-        return 0
 
     from .config import SHARED
     if args.cmd == "operations":

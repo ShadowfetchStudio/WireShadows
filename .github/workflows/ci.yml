@@ -1,5 +1,4 @@
-name: CI
-
+name: WireShadows
 on:
   workflow_dispatch:
   push:
@@ -7,60 +6,49 @@ on:
   pull_request:
     branches: [main]
 
-jobs:
-  linux-python:
-    name: Linux Python Tests & Syntax
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Isolate test state
-        run: echo "AGENT_NEWSBOT_HOME=$RUNNER_TEMP/agent-newsbot-tests" >> "$GITHUB_ENV"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install package & test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r linux/requirements.txt
-          pip install pytest
-      - name: Validate shell scripts
-        run: bash -n linux/install.sh
-      - name: Run pytest suite (including Swift/Python feed parity)
-        run: pytest -v tests/
+permissions:
+  contents: read
 
+jobs:
   macos-apple-silicon:
-    name: macOS Apple Silicon Build
+    name: Apple Silicon build and regression tests
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Isolate test state
-        run: echo "AGENT_NEWSBOT_HOME=$RUNNER_TEMP/agent-newsbot-tests" >> "$GITHUB_ENV"
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test Python and Swift integration contracts
+      - name: Check architecture and isolate test profiles
         run: |
-          python -m pip install -r linux/requirements.txt
-          python -m pip install pytest
-          pytest -v tests/
-      - name: Validate build.sh syntax
-        run: bash -n build.sh
-      - name: Build Apple Silicon app bundle
-        run: ./build.sh --arch arm64
-      - name: Verify architecture, code signature & bundled helpers
+          test "$(uname -m)" = arm64
+          echo "WIRESHADOWS_HOME=$RUNNER_TEMP/wireshadows-tests" >> "$GITHUB_ENV"
+          echo "AGENT_NEWSBOT_HOME=$RUNNER_TEMP/reference-tests" >> "$GITHUB_ENV"
+      - name: Build native app and verify resources
         run: |
-          file "build/Agent News Bot.app/Contents/MacOS/AgentNewsBot" | grep -q "arm64"
-          codesign --verify --deep --strict "build/Agent News Bot.app"
-          test -f "build/Agent News Bot.app/Contents/Resources/SKILL.md"
+          bash -n build.sh
+          ./build.sh --arch arm64
+          test "$(lipo -archs build/WireShadows.app/Contents/MacOS/WireShadows)" = arm64
+          codesign --verify --deep --strict build/WireShadows.app
           for helper in recovery maintenance retention application_recovery; do
-            python3 "build/Agent News Bot.app/Contents/Resources/${helper}.py" --help >/dev/null
+            python3 -BS "build/WireShadows.app/Contents/Resources/$helper.py" --help >/dev/null
           done
+      - name: Run regression and compatibility tests
+        run: |
+          python -m pip install --require-hashes -r tests/reference/requirements.lock
+          python -m pip install pytest
+          python -m pytest -q tests/
+      - name: Validate local packaging
+        run: python3 tools/package_release.py --output "$RUNNER_TEMP/WireShadows-artifacts"
 
-  dependency-audit:
-    name: Locked dependency audit
-    runs-on: ubuntu-latest
+  dependencies:
+    name: Audit pinned parser and test dependencies
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -68,8 +56,6 @@ jobs:
         with:
           node-version: "22"
       - run: python -m pip install pip-audit==2.10.1
-      - name: Audit locked Python runtime dependencies
-        run: pip-audit -r linux/requirements.lock --require-hashes --strict --progress-spinner off -f json -o python-audit.json
-      - name: Audit JavaScript build dependencies
-        working-directory: tools/twitter-text
+      - run: pip-audit -r tests/reference/requirements.lock --require-hashes --strict --progress-spinner off
+      - working-directory: tools/twitter-text
         run: npm audit --audit-level=low

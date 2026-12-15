@@ -1,0 +1,1 @@
+../../../tools/recovery/application_recovery.py

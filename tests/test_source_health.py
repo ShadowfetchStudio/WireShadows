@@ -210,7 +210,7 @@ def test_source_health_api_auth_errors_and_offline_cli(health,tmp_path,monkeypat
         assert response.status_code==200 and response.json()['sources']==SourceHealth(health.path).list()
         assert requests.get(base+'/v1/sources?unknown=1',headers=headers,timeout=5).status_code==400
         assert requests.post(base+'/v1/sources',headers=headers,json={},timeout=5).status_code==405
-        env=dict(os.environ,PYTHONPATH=str(ROOT/'linux'),AGENT_NEWSBOT_HOME=str(tmp_path))
+        env=dict(os.environ,PYTHONPATH=str(ROOT/'tests/reference'),AGENT_NEWSBOT_HOME=str(tmp_path))
         cli=subprocess.run([sys.executable,'-m','agent_newsbot','source-health'],cwd=tmp_path,env=env,capture_output=True,text=True,timeout=10)
         assert cli.returncode==0 and json.loads(cli.stdout)==response.json()
         with sqlite3.connect(health.path) as db:db.execute("UPDATE source_health SET payload='{}'")

@@ -139,7 +139,7 @@ def test_storage_policy_recovery_and_cli(tmp_path):
     recovery.backup(home,tmp_path/'archive')
     recovery.restore(tmp_path/'archive',tmp_path/'restored')
     assert StoryStore(tmp_path/'restored/stories.sqlite').storage_status()['policy']['version']==1
-    env=dict(os.environ,AGENT_NEWSBOT_HOME=str(home),PYTHONPATH=str(ROOT/'linux'))
+    env=dict(os.environ,AGENT_NEWSBOT_HOME=str(home),PYTHONPATH=str(ROOT/'tests/reference'))
     result=subprocess.run([sys.executable,'-m','agent_newsbot','operations'],env=env,text=True,capture_output=True)
     assert result.returncode==0,result.stderr
     assert json.loads(result.stdout)['sections']['storage']['policy']['version']==1
