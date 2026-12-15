@@ -248,6 +248,9 @@ import Security
                 let id = request["id"] as? String ?? ""
                 let rev = request["revision"] as? Int ?? 1
                 switch request["action"] as? String {
+                case "page-read":
+                    let page = request["page"] as! [[String: Any]]
+                    try store.markPageRead(page.map { (id: $0["id"] as! String, revision: $0["revision"] as! Int) })
                 case "read": try store.changeReader(id, revision: rev, .read(request["value"] as! Bool))
                 case "follow": try store.changeReader(id, revision: rev, .follow(request["value"] as! Bool))
                 case "seen": try store.changeReader(id, revision: rev, .seen(request["event"] as! Int))

@@ -61,10 +61,11 @@ struct ReaderFilters: Equatable {
     var onlyUpdates = false
     var currentOnly = false
     var includeMuted = false
+    var changesOnly = false
 
     var active: Bool {
         !text.isEmpty || !source.isEmpty || desk != nil || range != .all || unread || saved || following
-            || onlyUpdates || currentOnly || includeMuted
+            || onlyUpdates || currentOnly || includeMuted || changesOnly
     }
 
     func query(section: ReaderSection, sort: ReaderSort, cursor: ReaderCursor?, ids: Set<String>?,
@@ -108,6 +109,7 @@ final class ReaderModel: ObservableObject {
     @Published var filters = ReaderFilters() {
         didSet {
             guard filters != oldValue else { return }
+            markTask?.cancel()
             resetPaging()
             reload(debounce: oldValue.text != filters.text || oldValue.source != filters.source)
         }
@@ -134,6 +136,11 @@ final class ReaderModel: ObservableObject {
 
     var selected: ReaderItem? { items.first { $0.id == selection } }
     var current: Bool { section.current || (section == .search && filters.currentOnly) }
+
+    func hiddenCount(_ desk: Desk) -> Int {
+        guard !counts.hidden.isEmpty else { return 0 }
+        return engine.displayIDs[desk, default: []].intersection(counts.hidden).count
+    }
 
     init(engine: NewsEngine) { self.engine = engine }
 
@@ -179,9 +186,17 @@ final class ReaderModel: ObservableObject {
         let token = request
         guard !engine.isRestoring else { return }
         let ids: Set<String>?
+        let all = engine.currentIDs
         if current {
-            if let desk = section.desk ?? filters.desk { ids = engine.displayIDs[desk, default: []] }
-            else { ids = engine.currentIDs }
+            let enabled = engine.settings.enabledDesks
+            var visible = Set<String>()
+            if let desk = section.desk ?? filters.desk {
+                if enabled.contains(desk) { visible = engine.displayIDs[desk, default: []] }
+            } else {
+                for desk in enabled { visible.formUnion(engine.displayIDs[desk, default: []]) }
+            }
+            if filters.changesOnly { visible.subtract(engine.carriedIDs) }
+            ids = visible
         } else { ids = nil }
         let query = filters.query(section: section, sort: engine.settings.readerSort, cursor: cursors.last,
                                   ids: ids, now: anchor)
@@ -195,7 +210,7 @@ final class ReaderModel: ObservableObject {
                 let worker = Task.detached(priority: .userInitiated) {
                     let result = try journal.readerPage(query)
                     try Task.checkCancellation()
-                    return (result, try journal.readerCounts())
+                    return (result, try journal.readerCounts(currentIDs: all))
                 }
                 let (result, totals) = try await withTaskCancellationHandler {
                     try await worker.value
@@ -248,6 +263,12 @@ final class ReaderModel: ObservableObject {
 
     func change(_ item: ReaderItem, _ action: ReaderChange) {
         write { db in try db.changeReader(item.id, revision: item.revision, action) }
+    }
+
+    func markPageRead(_ items: [ReaderItem]) {
+        let targets = items.filter(\.unread).map { (id: $0.id, revision: $0.revision) }
+        guard !targets.isEmpty else { return }
+        write { db in try db.markPageRead(targets) }
     }
 
     func bookmark(_ item: ReaderItem) {

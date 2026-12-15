@@ -32,6 +32,15 @@ struct ReaderListView: View {
     @FocusState private var searchFocused: Bool
     @State private var showFilters = false
     @State private var showStatus = false
+    @State private var marking: [ReaderItem] = []
+
+    private var hasSources: Bool {
+        if settings.worldMonitorEnabled { return true }
+        return settings.sources.contains {
+            settings.enabledDesks.contains($0.desk) && !settings.disabledSourceIDs.contains($0.id) &&
+              (reader.section.desk == nil || reader.section.desk == $0.desk)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,9 +53,11 @@ struct ReaderListView: View {
                 warning(reader.problem, button: "Retry") { reader.reload() }
             }
             if reader.current && engine.coverageState == "unavailable" {
-                warning("Sources unavailable. Cached stories are still here.", button: "Retry") {
+                warning("Sources unavailable. " + lastUsable, button: "Retry") {
                     Task { await engine.fetchFresh() }
                 }
+            } else if reader.current && !hasSources {
+                warning("No sources enabled for this feed.", button: "Sources…") { reader.panel = .sources }
             }
             if !reader.message.isEmpty {
                 Text(reader.message).font(.callout).padding(10)
@@ -64,6 +75,21 @@ struct ReaderListView: View {
         .onChange(of: reader.focusSearch) {
             Task { @MainActor in await Task.yield(); searchFocused = true }
         }
+        .onChange(of: reader.filters.currentOnly) {
+            if !reader.current && reader.filters.changesOnly { reader.filters.changesOnly = false }
+        }
+        .confirmationDialog("Mark \(marking.count) stories on this page as read?", isPresented: Binding(
+            get: { !marking.isEmpty }, set: { if !$0 { marking = [] } }), presenting: marking) { snapshot in
+            Button("Mark Page Read") { reader.markPageRead(snapshot) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Only unread stories on this page will change. Following updates and alerts stay in your inbox.")
+        }
+    }
+
+    private var lastUsable: String {
+        guard let date = engine.lastUsable else { return "Try again or check Sources." }
+        return "Last usable check \(date.formatted(date: .abbreviated, time: .shortened))."
     }
 
     private var header: some View {
@@ -75,7 +101,7 @@ struct ReaderListView: View {
                     Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                if engine.isFetching || engine.isRestoring || reader.loading {
+                if engine.working || reader.loading {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel(engine.isFetching ? "Refreshing sources" : "Loading stories")
                 }
@@ -125,6 +151,9 @@ struct ReaderListView: View {
                     Picker("Sort by", selection: $settings.readerSort) {
                         ForEach(ReaderSort.allCases) { Text($0.rawValue).tag($0) }
                     }
+                    Divider()
+                    Button("Mark Page Read…") { marking = reader.items.filter(\.unread) }
+                        .disabled(reader.writing || reader.loading || !reader.items.contains(where: \.unread))
                 } label: {
                     Label(settings.readerSort.rawValue, systemImage: "arrow.up.arrow.down")
                 }
@@ -135,7 +164,7 @@ struct ReaderListView: View {
 
     private var subtitle: String {
         if engine.isFetching { return "Refreshing sources…" }
-        if reader.section == .saved { return "\(reader.counts.saved) bookmarked stories" }
+        if reader.section == .saved { return reader.counts.saved == 1 ? "1 bookmarked story" : "\(reader.counts.saved) bookmarked stories" }
         if reader.section == .following { return "\(reader.counts.followed) followed · \(reader.counts.updates) updates" }
         if reader.section == .search { return reader.current ? "Current feed on this Mac" : "Retained library on this Mac" }
         return Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day())
@@ -178,6 +207,9 @@ struct ReaderListView: View {
                 DatePicker("Through", selection: $reader.filters.end, in: reader.filters.start..., displayedComponents: .date)
             }
             if reader.section != .following { Toggle("Following only", isOn: $reader.filters.following) }
+            if reader.current {
+                Toggle("New or updated on the last refresh", isOn: $reader.filters.changesOnly)
+            }
             if reader.section != .following && reader.section != .saved {
                 Toggle("Include muted sources", isOn: $reader.filters.includeMuted)
             }
@@ -197,7 +229,7 @@ struct ReaderListView: View {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.rows) { item in
-                            ReaderRow(item: item, carried: engine.carriedIDs.contains(item.id) && reader.current)
+                            ReaderRow(item: item, freshness: freshness(of: item))
                                 .tag(item.id)
                                 .listRowInsets(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))
                                 .contextMenu { ReaderActions(reader: reader, item: item) }
@@ -214,6 +246,19 @@ struct ReaderListView: View {
             .onChange(of: reader.items.first?.id) {
                 if reader.selection == reader.items.first?.id, let id = reader.selection { proxy.scrollTo(id, anchor: .top) }
             }
+        }
+    }
+
+    private func freshness(of item: ReaderItem) -> String? {
+        guard reader.current else {
+            return engine.currentIDs.contains(item.id) ? nil : "Retained"
+        }
+        if engine.coverageState == "stale" || engine.coverageState == "unavailable" { return nil }
+        if engine.carriedIDs.contains(item.id) { return "Carried" }
+        switch item.change {
+        case "new": return "New"
+        case "updated", "corrected", "enriched": return item.change.capitalized
+        default: return nil
         }
     }
 
@@ -235,8 +280,12 @@ struct ReaderListView: View {
             } description: {
                 Text("Refresh the current desks or search your retained library for older reports.")
             } actions: {
-                Button("Refresh") { Task { await engine.fetchFresh() } }.buttonStyle(.borderedProminent)
-                Button("Manage Sources…") { reader.panel = .sources }
+                if hasSources {
+                    Button("Refresh") { Task { await engine.fetchFresh() } }.buttonStyle(.borderedProminent).disabled(engine.working)
+                } else {
+                    Button("Manage Sources…") { reader.panel = .sources }.buttonStyle(.borderedProminent)
+                }
+                Button("Search Library") { reader.navigate(.search) }
             }
         } else {
             ContentUnavailableView(emptyTitle, systemImage: reader.section.symbol, description: Text(emptyExplanation))
@@ -300,7 +349,7 @@ struct ReaderListView: View {
         default: return "Source status"
         }
         guard let date = engine.lastChecked else { return label }
-        return label + " · " + date.formatted(date: .omitted, time: .shortened)
+        return label + " · " + date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened)
     }
 
     private func warning(_ text: String, button: String, action: @escaping () -> Void) -> some View {
@@ -315,7 +364,7 @@ struct ReaderListView: View {
 
 private struct ReaderRow: View {
     let item: ReaderItem
-    let carried: Bool
+    let freshness: String?
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -341,13 +390,13 @@ private struct ReaderRow: View {
                     Text(verbatim: item.article.summary).font(.callout).lineLimit(2)
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if item.updatedSinceRead || item.reportCount > 1 || carried || item.followUpdate || item.revision > 1 {
+                if item.updatedSinceRead || item.reportCount > 1 || freshness != nil || item.followUpdate || item.revision > 1 {
                     HStack(spacing: 8) {
                         if item.updatedSinceRead { Text("Updated since read").fontWeight(.medium) }
                         else if item.followUpdate { Text("New revision").fontWeight(.medium) }
                         else if item.revision > 1 { Text("Revision \(item.revision)") }
                         if item.reportCount > 1 { Label("\(item.reportCount) reports", systemImage: "square.stack") }
-                        if carried { Text("Carried") }
+                        if let freshness { Text(freshness) }
                     }.font(.caption).lineLimit(1).foregroundStyle(.secondary)
                 }
             }

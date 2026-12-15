@@ -48,6 +48,7 @@ def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     assert first["unchangedNotifications"] == 0 and first["updatedNotifications"] == 1
     assert not any(first[key] for key in ("listening", "auto", "agents", "connector", "error"))
     assert first["selectionStable"] and first["restored"] and first["empty"]
+    assert first["noNew"] and first["muted"]
     assert first["search"] == [seed_reader.REPORTS[-1][2]]
     assert first["following"] == [seed_reader.REPORTS[0][2]]
     assert first["updatedSaved"] == 4
@@ -78,6 +79,20 @@ def test_timeline_boundary_diffs_and_concurrent_revision(tmp_path, swift_harness
         db.execute("DELETE FROM events WHERE seq=4")
     gap = page(7)["revisions"][0]
     assert gap["history_gap_before"] and not gap["diff"]
+
+
+@native
+def test_mark_page_rolls_back_on_stale_selection(journal_runtime, reader):
+    db = journal_runtime
+    first, other = db.ingest([article(), article(url="https://example.org/b", title="New cross-border rail service")])
+    page = [dict(id=item["id"], revision=1) for item in (first, other)]
+    db.ingest([article(url=other["url"], title=other["title"], summary="Revision")])
+    before = db.pending("reader")
+    assert reader(db.path, action="page-read", page=page) == {"error": "conflict"}
+    assert len(reader(db.path, unread=True)["items"]) == 2
+    page[1]["revision"] = 2
+    assert not reader(db.path, action="page-read", page=page, unread=True)["items"]
+    assert db.pending("reader") == before
 
 
 @native

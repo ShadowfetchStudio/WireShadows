@@ -152,6 +152,7 @@ struct ReaderCounts: Sendable, Equatable {
     var followed = 0
     var updates = 0
     var alerts = 0
+    var hidden = Set<String>()
 }
 
 enum ReaderChange: Sendable {
@@ -294,7 +295,7 @@ extension StoryStore {
         }
     }
 
-    func readerCounts() throws -> ReaderCounts {
+    func readerCounts(currentIDs: Set<String> = []) throws -> ReaderCounts {
         try withDB(readOnly: true) { db in
             let values = try run(db, """
                 SELECT (SELECT count(*) FROM editorial e JOIN reader_catalog c ON c.story_id=e.story_id
@@ -305,7 +306,37 @@ extension StoryStore {
                           WHERE r.followed_at IS NOT NULL AND r.follow_seen_seq<c.event_seq),
                        (SELECT count(*) FROM watch_matches WHERE seen_seq<seq)
                 """)[0].map { Int($0) ?? 0 }
-            return ReaderCounts(saved: values[0], followed: values[1], updates: values[2], alerts: values[3])
+            var hidden = Set<String>()
+            if !currentIDs.isEmpty, !(try run(db, "SELECT 1 FROM library_preferences WHERE kind='mute' LIMIT 1")).isEmpty {
+                let rows = try run(db, """
+                    SELECT c.story_id FROM reader_catalog c
+                    WHERE c.story_id IN (SELECT value FROM json_each(?))
+                      AND NOT EXISTS (SELECT 1 FROM json_each(c.names) n WHERE NOT EXISTS (
+                           SELECT 1 FROM library_preferences p WHERE p.kind='mute' AND p.name=n.value COLLATE NOCASE))
+                    """, [try encode(currentIDs.sorted())])
+                hidden = Set(rows.map { $0[0] })
+            }
+            return ReaderCounts(saved: values[0], followed: values[1], updates: values[2], alerts: values[3], hidden: hidden)
+        }
+    }
+
+    /// The confirmation sheet pins the visible IDs and revisions. Abort the
+    /// entire page if a refresh or repair changed any of the selected stories.
+    func markPageRead(_ stories: [(id: String, revision: Int)]) throws {
+        guard (1...100).contains(stories.count), Set(stories.map(\.id)).count == stories.count
+        else { throw LibraryFailure.invalid("Select a single page of stories.") }
+        try withDB { db in
+            let now = String(Date().timeIntervalSince1970)
+            for item in stories {
+                guard let row = try run(db, "SELECT revision FROM reader_catalog WHERE story_id=?", [item.id]).first,
+                      Int(row[0]) == item.revision else {
+                    throw LibraryFailure.conflict("A selected story changed. Nothing was marked read. Review this page and try again.")
+                }
+                try run(db, """
+                    INSERT INTO reader_story_state(story_id,read_at,read_revision) VALUES (?,?,?)
+                    ON CONFLICT(story_id) DO UPDATE SET read_at=excluded.read_at, read_revision=excluded.read_revision
+                    """, [item.id, now, row[0]])
+            }
         }
     }
 

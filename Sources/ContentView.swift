@@ -4,13 +4,8 @@ import AppKit
 struct ContentView: View {
     @ObservedObject var engine: NewsEngine
     @ObservedObject private var settings = SettingsStore.shared
-    @StateObject private var reader: ReaderModel
+    @ObservedObject var reader: ReaderModel
     @State private var columns: NavigationSplitViewVisibility = .all
-
-    init(engine: NewsEngine) {
-        self.engine = engine
-        _reader = StateObject(wrappedValue: ReaderModel(engine: engine))
-    }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -104,7 +99,7 @@ struct ContentView: View {
             }
             Section("Desks") {
                 ForEach(Desk.allCases.filter { $0 != .breaking && settings.enabledDesks.contains($0) }) { desk in
-                    navigationRow(.desk(desk), count: engine.deskCounts[desk, default: 0])
+                    navigationRow(.desk(desk), count: max(0, engine.deskCounts[desk, default: 0] - reader.hiddenCount(desk)))
                 }
             }
             Section("Tools") {

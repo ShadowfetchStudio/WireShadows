@@ -3,7 +3,8 @@ import AppKit
 
 @MainActor
 final class LaunchSession: ObservableObject {
-    @Published private(set) var engine: NewsEngine?
+    @Published private(set) var reader: ReaderModel?
+    var engine: NewsEngine? { reader?.engine }
     @Published private(set) var busy = ""
     @Published private(set) var blocked = false
     @Published private(set) var legacyFound = false
@@ -41,7 +42,7 @@ final class LaunchSession: ObservableObject {
     }
 
     private func open() {
-        engine = NewsEngine.shared
+        reader = ReaderModel(engine: NewsEngine.shared)
         engine?.start()
     }
 

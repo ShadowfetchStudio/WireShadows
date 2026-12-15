@@ -18,8 +18,8 @@ struct WireShadowsApp: App {
     var body: some Scene {
         Window("WireShadows", id: "desk") {
             Group {
-                if let engine = session.engine {
-                    ContentView(engine: engine).environmentObject(engine)
+                if let reader = session.reader {
+                    ContentView(engine: reader.engine, reader: reader).environmentObject(reader.engine)
                 } else {
                     LaunchView(session: session)
                 }

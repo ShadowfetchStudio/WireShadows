@@ -42,7 +42,8 @@ def test_macos_v140_workflow_and_tabbed_settings():
     assert "engine.deskCounts[desk, default: 0]" in content
     listing = (ROOT / "Sources/ReaderListView.swift").read_text()
     assert "if reader.items.isEmpty" in listing
-    assert "if engine.isFetching || engine.isRestoring || reader.loading" in listing
+    assert "if engine.working || reader.loading" in listing
+    assert "var working: Bool { isFetching || isRestoring || snapshotBusy }" in (ROOT / "Sources/Engine.swift").read_text()
     assert '@FocusState private var searchFocused: Bool' in listing
     assert '.focused($searchFocused)' in listing
     reader = (ROOT / "Sources/ReaderModel.swift").read_text()

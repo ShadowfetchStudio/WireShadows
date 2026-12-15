@@ -29,7 +29,7 @@ enum ReaderWorkflow {
         session.check()
         guard let engine = session.engine else { throw Failure.empty }
         try await settle { !engine.isRestoring }
-        let reader = ReaderModel(engine: engine)
+        guard let reader = session.reader else { throw Failure.empty }
         reader.reload()
         try await settle { !reader.loading }
         guard let top = reader.items.first, let last = reader.items.last else { throw Failure.empty }
@@ -50,6 +50,18 @@ enum ReaderWorkflow {
         out["updatedNotifications"] = notifications
         settings.showMenuExtra = visible
         token.cancel()
+        reader.filters.changesOnly = true
+        try await settle { !reader.loading }
+        out["noNew"] = reader.items.isEmpty
+        reader.filters.changesOnly = false
+        try await settle { !reader.loading }
+        _ = try engine.stories.librarySettings(kind: "mute", name: last.article.source, value: true, write: true)
+        reader.reload()
+        try await settle { !reader.loading }
+        out["muted"] = reader.hiddenCount(last.article.desk) == 2 && reader.items.count == 10
+        _ = try engine.stories.librarySettings(kind: "mute", name: last.article.source, value: nil, write: true)
+        reader.reload()
+        try await settle { !reader.loading }
         reader.select(last.id)
         reader.reload()
         try await settle { !reader.loading }
