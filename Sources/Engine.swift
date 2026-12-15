@@ -63,6 +63,8 @@ final class NewsEngine: ObservableObject {
     private(set) var currentIDs: Set<String> = []
     private(set) var carriedIDs: Set<String> = []
     @Published private(set) var deskCounts: [Desk: Int] = [:]
+    @Published private(set) var menuHeadlines: [MenuHeadline] = []
+    private var headlineTask: Task<Void, Never>?
     @Published var isFetching = false
     @Published var status = "Ready to refresh."
     @Published var report: FetchReport?
@@ -98,6 +100,29 @@ final class NewsEngine: ObservableObject {
     func libraryChanged() {
         libraryRevision &+= 1
         if settings.notices.enabled && !isRestoring { notices.changed() }
+        refreshHeadlines()
+    }
+
+    func enabledIDs(in desk: Desk? = nil) -> Set<String> {
+        if let desk { return settings.enabledDesks.contains(desk) ? displayIDs[desk, default: []] : [] }
+        return settings.enabledDesks.reduce(into: Set<String>()) { $0.formUnion(displayIDs[$1, default: []]) }
+    }
+
+    /// The reader may be closed. Use the same current story IDs, sort and
+    /// publisher mute predicate, without retaining the active reader query.
+    func refreshHeadlines() {
+        headlineTask?.cancel()
+        if !menuHeadlines.isEmpty { menuHeadlines = [] }
+        guard settings.showMenuExtra, settings.menuHeadlines, !isRestoring else { return }
+        let query = ReaderQuery(sort: settings.readerSort, currentIDs: enabledIDs(), limit: 5)
+        let journal = stories
+        headlineTask = Task { [weak self] in
+            let headlines = await Task.detached(priority: .utility) {
+                (try? journal.readerPage(query).items.map(MenuHeadline.init)) ?? []
+            }.value
+            guard let self, !Task.isCancelled, self.settings.showMenuExtra, self.settings.menuHeadlines else { return }
+            self.menuHeadlines = headlines
+        }
     }
 
     private func recomputeCaches() {
@@ -150,6 +175,7 @@ final class NewsEngine: ObservableObject {
             await restoreSnapshot()
             isRestoring = false
             if settings.notices.enabled { notices.changed() }
+            refreshHeadlines()
             applyBridgeSettings()
             configureAutomaticRefresh()
             if settings.agentsEnabled { await refreshAgents() }

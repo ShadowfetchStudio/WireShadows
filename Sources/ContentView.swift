@@ -42,7 +42,7 @@ struct ContentView: View {
             reader.resetPaging()
             reader.reload()
         }
-        .sheet(item: $reader.panel, onDismiss: { reader.reload() }) { panel in
+        .sheet(item: $reader.panel, onDismiss: { reader.reload(); engine.refreshHeadlines() }) { panel in
             panelView(panel).environmentObject(engine)
                 .preferredColorScheme(settings.appearance.colorScheme)
         }

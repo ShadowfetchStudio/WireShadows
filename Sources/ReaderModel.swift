@@ -2,6 +2,30 @@ import Foundation
 import AppKit
 import Combine
 
+/// Bounded plain text for system menus and user-facing text exports.
+enum ReaderText {
+    static func singleLine(_ value: String, limit: Int) -> String {
+        let scalars = value.unicodeScalars.prefix(limit + 1).map { scalar -> Unicode.Scalar in
+            if CharacterSet.controlCharacters.contains(scalar) || scalar.properties.isBidiControl { return " " }
+            return scalar
+        }
+        let content = String(String.UnicodeScalarView(scalars.prefix(limit))).split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return content + (scalars.count > limit ? "…" : "")
+    }
+}
+
+struct MenuHeadline: Identifiable, Sendable {
+    let id: String
+    let label: String
+
+    init(item: ReaderItem) {
+        id = item.id
+        let title = ReaderText.singleLine(item.article.title, limit: 72)
+        label = title.isEmpty ? "Untitled report" : title
+    }
+}
+
 enum ReaderSection: Hashable {
     case today, following, saved, search, desk(Desk)
 
@@ -178,6 +202,18 @@ final class ReaderModel: ObservableObject {
         filters.onlyUpdates = true
     }
 
+    func openHeadline(_ id: String) {
+        guard panel == nil, engine.settings.showMenuExtra, engine.settings.menuHeadlines,
+              engine.menuHeadlines.contains(where: { $0.id == id }) else { return }
+        markTask?.cancel()
+        navigate(.today)
+        filters = ReaderFilters()
+        resetPaging()
+        items = []
+        selection = id
+        reload()
+    }
+
     func openInbox() {
         // A notification click must never dismiss an editor or another sheet.
         guard panel == nil else { return }
@@ -198,13 +234,7 @@ final class ReaderModel: ObservableObject {
         let ids: Set<String>?
         let all = engine.currentIDs
         if current {
-            let enabled = engine.settings.enabledDesks
-            var visible = Set<String>()
-            if let desk = section.desk ?? filters.desk {
-                if enabled.contains(desk) { visible = engine.displayIDs[desk, default: []] }
-            } else {
-                for desk in enabled { visible.formUnion(engine.displayIDs[desk, default: []]) }
-            }
+            var visible = engine.enabledIDs(in: section.desk ?? filters.desk)
             if filters.changesOnly { visible.subtract(engine.carriedIDs) }
             ids = visible
         } else { ids = nil }

@@ -250,6 +250,9 @@ struct ReaderListView: View {
                 }
             }
             .listStyle(.inset)
+            .onChange(of: reader.selection, initial: true) {
+                if let id = reader.selection { proxy.scrollTo(id) }
+            }
             .onChange(of: reader.page) { if let id = reader.items.first?.id { proxy.scrollTo(id, anchor: .top) } }
             .onChange(of: reader.items.first?.id) {
                 if reader.selection == reader.items.first?.id, let id = reader.selection { proxy.scrollTo(id, anchor: .top) }

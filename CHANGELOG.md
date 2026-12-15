@@ -8,6 +8,7 @@ Local Apple Silicon build, based on Agent News Bot 1.4.0. API v1, the archival f
 - Added independent read and follow state, revision timelines and wide or stacked comparisons of grouped reports.
 - Added an offline help window and previewable reading digests with optional excerpts and local text export.
 - Added opt-in Notification Center summaries with counts only, quiet hours and separate tracking for unseen changes.
+- Added optional menu bar headlines that open the selected story in Today.
 - Added per-source controls, health inspection and custom public RSS and Atom feeds with preview. Exchange custom feed lists locally with OPML.
 - Kept the original story journal, source observations, saved searches, alerts, editorial approvals, exports, grouping repairs, delivery checkpoints and optional agent clients.
 - Added a separate application identity, local profile and credentials. First launch can create, verify and import a legacy Mac backup. File → Back Up Research saves a live SQLite copy.

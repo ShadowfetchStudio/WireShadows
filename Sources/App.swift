@@ -80,7 +80,7 @@ struct WireShadowsApp: App {
 
         MenuBarExtra("WireShadows", systemImage: "dot.radiowaves.left.and.right",
                      isInserted: $settings.showMenuExtra) {
-            if let engine = session.engine { MenuStatus(engine: engine) }
+            if let reader = session.reader { MenuStatus(engine: reader.engine, reader: reader) }
             Button("Open WireShadows") {
                 openWindow(id: "desk")
                 NSApp.activate(ignoringOtherApps: true)
@@ -93,11 +93,26 @@ struct WireShadowsApp: App {
 
 private struct MenuStatus: View {
     @ObservedObject var engine: NewsEngine
+    @ObservedObject var reader: ReaderModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Text("\(engine.articles.count) current stories")
         if let time = engine.lastChecked {
             Text("Checked \(time.formatted(date: .abbreviated, time: .shortened))")
+        }
+        if !engine.menuHeadlines.isEmpty {
+            Divider()
+            Text("Today · \(engine.settings.readerSort.rawValue) · \(engine.coverageState.capitalized)")
+            ForEach(engine.menuHeadlines) { item in
+                Button {
+                    reader.openHeadline(item.id)
+                    openWindow(id: "desk")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: { Text(verbatim: item.label) }
+                .disabled(reader.panel != nil)
+            }
+            Divider()
         }
         Button(engine.isFetching ? "Refreshing…" : "Refresh") { Task { await engine.fetchFresh() } }
             .disabled(engine.working)

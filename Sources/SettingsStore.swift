@@ -68,6 +68,9 @@ final class SettingsStore: ObservableObject {
         didSet { defaults.set(try? JSONEncoder().encode(notices), forKey: "localNotices") }
     }
     @Published private var menuVisible: Bool
+    @Published var menuHeadlines: Bool {
+        didSet { defaults.set(menuHeadlines, forKey: "menuHeadlines") }
+    }
     // MenuBarExtra echoes its insertion state while SwiftUI rebuilds scenes.
     // Republishing the same value here would invalidate the entire app again.
     var showMenuExtra: Bool {
@@ -159,6 +162,7 @@ final class SettingsStore: ObservableObject {
         readerSort = ReaderSort(rawValue: saved["readerSort"] as? String ?? "") ?? .latest
         notices = NoticePolicy.load(saved["localNotices"] as? Data)
         menuVisible = saved["showMenuExtra"] as? Bool ?? true
+        menuHeadlines = saved["menuHeadlines"] as? Bool ?? false
         bridgeEnabled = saved["bridgeEnabled"] as? Bool ?? false
         agentsEnabled = saved["agentsEnabled"] as? Bool ?? false
         disabledSourceIDs = Set(saved["disabledSourceIDs"] as? [String] ?? [])
@@ -238,6 +242,7 @@ final class SettingsStore: ObservableObject {
         bridgeEnabled = false
         worldMonitorEnabled = false
         notices = NoticePolicy()
+        menuHeadlines = false
         setupCompleted = true
         save()
     }

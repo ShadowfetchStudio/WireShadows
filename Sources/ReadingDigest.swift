@@ -28,11 +28,11 @@ struct ReadingDigest: Identifiable {
         title = "\(section.title) · Page \(page)"
         self.created = created
         entries = items.prefix(50).map { item in
-            let name = Self.clean(item.article.title, limit: 480)
-            let source = Self.clean(item.article.source, limit: 200)
+            let name = ReaderText.singleLine(item.article.title, limit: 480)
+            let source = ReaderText.singleLine(item.article.source, limit: 200)
             let date = item.article.published.map { "Published " + $0.formatted(date: .abbreviated, time: .shortened) }
                 ?? "Publication time unknown"
-            let summary = Self.clean(item.article.summary, limit: 400)
+            let summary = ReaderText.singleLine(item.article.summary, limit: 400)
             let count = item.reportCount == 1 ? "1 report" : "\(item.reportCount) reports"
             return Entry(title: name.isEmpty ? "Untitled report" : name,
                          credit: "\(source.isEmpty ? "Unknown source" : source) · \(date) · Revision \(item.revision) · \(count)",
@@ -40,16 +40,6 @@ struct ReadingDigest: Identifiable {
                          link: item.link?.absoluteString ?? "Invalid publisher link withheld",
                          unread: item.unread, updated: item.followUpdate)
         }
-    }
-
-    private static func clean(_ value: String, limit: Int) -> String {
-        let scalars = value.unicodeScalars.prefix(limit + 1).map { scalar -> Unicode.Scalar in
-            if CharacterSet.controlCharacters.contains(scalar) || scalar.properties.isBidiControl { return " " }
-            return scalar
-        }
-        let content = String(String.UnicodeScalarView(scalars.prefix(limit))).split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-        return content + (scalars.count > limit ? "…" : "")
     }
 
     func selected(_ scope: Scope) -> [Entry] {

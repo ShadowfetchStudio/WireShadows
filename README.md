@@ -47,6 +47,8 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 
 **Settings → Alerts** can show local notifications for new saved search matches and followed story updates. They start off and contain only counts. Quiet hours default to 10 pm through 7 am local time.
 
+**Settings → General** can add five headlines to the menu bar. They come from Today in your preferred list order, with enabled desks and publisher mutes applied. Selecting one opens Today and clears its filters.
+
 ## Keyboard
 
 | Action | Shortcut |

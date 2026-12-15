@@ -135,12 +135,42 @@ enum ReaderWorkflow {
         out["updatedNotifications"] = notifications
         settings.showMenuExtra = visible
         token.cancel()
+        out["headlinesOff"] = !settings.menuHeadlines && engine.menuHeadlines.isEmpty
+        settings.menuHeadlines = true
+        engine.refreshHeadlines()
+        try await settle { engine.menuHeadlines.count == 5 }
+        out["headlines"] = engine.menuHeadlines.map(\.label)
+        out["singleLine"] = ReaderText.singleLine("  Morning\n\t \u{202E}Paper  ", limit: 36) == "Morning Paper" &&
+            ReaderText.singleLine("1234567", limit: 5) == "12345…"
+        let target = engine.menuHeadlines[3].id
+        reader.navigate(.saved)
+        reader.filters.text = "should disappear"
+        reader.panel = .library
+        reader.openHeadline(target)
+        out["menuProtected"] = reader.section == .saved && reader.panel?.id == "library"
+        reader.panel = nil
+        reader.openHeadline(target)
+        try await settle { !reader.loading }
+        out["menuOpened"] = reader.section == .today && reader.selection == target &&
+                            !reader.filters.active && reader.selected?.unread == true
+        settings.enabledDesks = [.world]
+        engine.refreshHeadlines()
+        try await settle { engine.menuHeadlines.count == 2 }
+        out["worldHeadlines"] = engine.menuHeadlines.map(\.label)
+        settings.enabledDesks = Set(Desk.allCases)
+        engine.refreshHeadlines()
         reader.filters.changesOnly = true
         try await settle { !reader.loading }
         out["noNew"] = reader.items.isEmpty
         reader.filters.changesOnly = false
         try await settle { !reader.loading }
         _ = try engine.stories.librarySettings(kind: "mute", name: last.article.source, value: true, write: true)
+        engine.refreshHeadlines()
+        try await settle { engine.menuHeadlines.count == 5 }
+        out["muteApplied"] = !engine.menuHeadlines.contains(where: { $0.label.contains("archiving digital") })
+        settings.menuHeadlines = false
+        engine.refreshHeadlines()
+        out["menuHidden"] = engine.menuHeadlines.isEmpty
         reader.reload()
         try await settle { !reader.loading }
         out["muted"] = reader.hiddenCount(last.article.desk) == 2 && reader.items.count == 10

@@ -62,6 +62,10 @@ struct SettingsView: View {
             .tabItem { Label("Advanced", systemImage: "gearshape.2") }
         }
         .sheet(isPresented: $showSources) { SourceManagerView(engine: engine) }
+        .onChange(of: settings.showMenuExtra) { engine.refreshHeadlines() }
+        .onChange(of: settings.menuHeadlines) { engine.refreshHeadlines() }
+        .onChange(of: settings.enabledDesks) { engine.refreshHeadlines() }
+        .onChange(of: settings.readerSort) { engine.refreshHeadlines() }
         .onChange(of: settings.bridgeEnabled) { engine.applyBridgeSettings(); settings.save() }
         .onChange(of: settings.agentsEnabled) {
             engine.invalidateAgent(.hermes)
@@ -178,6 +182,9 @@ struct SettingsView: View {
             }
             Section {
                 Toggle("Show WireShadows in the menu bar", isOn: $settings.showMenuExtra)
+                Toggle("Include the first five headlines from Today", isOn: $settings.menuHeadlines)
+                    .disabled(!settings.showMenuExtra)
+                    .help("Uses your list order and publisher mutes. Excludes Saved and Search filters.")
             }
             Section("Freshness & Refresh") {
                 Toggle("Refresh automatically while running", isOn: $settings.autoRefresh)
