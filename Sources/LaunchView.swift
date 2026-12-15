@@ -36,8 +36,8 @@ final class LaunchSession: ObservableObject {
     func start() {
         guard busy.isEmpty, !blocked, engine == nil else { return }
         do {
-            try coordinator.startFresh()
-            SettingsStore.shared.beginProfile()
+            let id = try coordinator.startFresh()
+            SettingsStore.shared.beginProfile(libraryID: id)
             open()
         } catch { self.error = error.localizedDescription }
     }
@@ -93,10 +93,10 @@ final class LaunchSession: ObservableObject {
         Task {
             defer { busy = "" }
             do {
-                try await coordinator.activate(archive, reviewed: review, snapshots: snapshots,
-                                               importSettings: usePreferences, importFeeds: useFeeds)
+                let id = try await coordinator.activate(archive, reviewed: review, snapshots: snapshots,
+                                                        importSettings: usePreferences, importFeeds: useFeeds)
                 SettingsStore.shared.beginProfile(importing: usePreferences ? review.values : nil, recovered: true,
-                                                  importedFeeds: useFeeds ? review.reviewedFeeds : [])
+                                                  importedFeeds: useFeeds ? review.reviewedFeeds : [], libraryID: id)
                 self.review = nil
                 self.archive = nil
                 open()

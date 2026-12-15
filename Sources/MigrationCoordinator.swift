@@ -110,7 +110,42 @@ struct MigrationCoordinator: Sendable {
         guard info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid(),
               info.st_mode & 0o022 == 0 else { throw Failure.unsupported }
         guard !AppPaths.recoveryIncomplete(in: destination) else { throw Failure.incomplete }
+        _ = try libraryID()
         return true
+    }
+
+    /// Local to this installation. A newly imported copy must never inherit
+    /// a displaced library's unattended connections or provider credentials.
+    /// Unmarked libraries from earlier builds keep their original namespace.
+    private static let identityFile = "WireShadows-Library.id"
+
+    func libraryID() throws -> UUID? {
+        let file = destination.appendingPathComponent(Self.identityFile)
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else {
+            if errno == ENOENT { return nil }
+            throw Failure.unsupported
+        }
+        defer { close(fd) }
+        var info = stat()
+        var buffer = [UInt8](repeating: 0, count: 36)
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              info.st_uid == getuid(), info.st_mode & 0o077 == 0, info.st_size == 36,
+              read(fd, &buffer, 36) == 36,
+              let value = UUID(uuidString: String(decoding: buffer, as: UTF8.self)) else {
+            throw Failure.unsupported
+        }
+        return value
+    }
+
+    /// Publish a fully prepared directory, identifier included, in one step.
+    private func install(_ home: URL) throws -> UUID {
+        let id = UUID()
+        try PrivateExport.write(Data(id.uuidString.utf8), to: home.appendingPathComponent(Self.identityFile))
+        guard renamex_np(home.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw errno == EEXIST ? Failure.exists : Failure.staging
+        }
+        return id
     }
 
     private func interpreter() async throws -> String {
@@ -173,16 +208,19 @@ struct MigrationCoordinator: Sendable {
         return folder
     }
 
-    func startFresh() throws {
+    @discardableResult
+    func startFresh() throws -> UUID {
         guard try !existingProfile() else { throw Failure.exists }
-        _ = try parent()
-        guard mkdir(destination.path, 0o700) == 0 else { throw errno == EEXIST ? Failure.exists : Failure.staging }
+        let home = try parent().appendingPathComponent(".WireShadows-Start-" + UUID().uuidString, isDirectory: true)
+        guard mkdir(home.path, 0o700) == 0 else { throw Failure.staging }
+        return try install(home)
     }
 
     /// Restores and migrates a new sibling, then makes it visible with one
     /// no-replace rename. No intermediate folder is ever opened as the active home.
+    @discardableResult
     func activate(_ archive: URL, reviewed: MigrationSummary, snapshots: String,
-                  importSettings: Bool, importFeeds: Bool = false) async throws {
+                  importSettings: Bool, importFeeds: Bool = false) async throws -> UUID {
         guard try !existingProfile() else { throw Failure.exists }
         guard snapshots.isEmpty || reviewed.roots.contains(snapshots) else { throw Failure.invalid }
         let folder = try parent()
@@ -229,8 +267,6 @@ struct MigrationCoordinator: Sendable {
         } catch let error as Failure { throw error }
         catch { throw Failure.staging }
         try Task.checkCancellation()
-        guard renamex_np(home.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw errno == EEXIST ? Failure.exists : Failure.staging
-        }
+        return try install(home)
     }
 }

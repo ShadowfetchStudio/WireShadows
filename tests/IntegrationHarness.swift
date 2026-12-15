@@ -29,6 +29,12 @@ import Security
                     try coordinator.startFresh()
                     try output(["fresh":true]); return
                 }
+                if args[6] == "profile-isolation" {
+                    try output(try await MainActor.run {
+                        try ReaderWorkflow.isolation(coordinator, old: URL(fileURLWithPath: args[5], isDirectory: true))
+                    })
+                    return
+                }
                 let source = URL(fileURLWithPath: args[5], isDirectory: true)
                 if args[6] == "backup-research" {
                     let info = try await coordinator.backupResearch(to: source)

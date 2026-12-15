@@ -20,7 +20,30 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
 @MainActor
 final class SettingsStore: ObservableObject {
-    static let shared = SettingsStore()
+    static let shared = open(for: MigrationCoordinator(), domain: AppPaths.bundleId)
+
+    /// Only use the persisted settings of the current library. In particular,
+    /// the welcome screen must not revive a moved library's active sources.
+    static func open(for coordinator: MigrationCoordinator, domain: String) -> SettingsStore {
+        let defaults = UserDefaults(suiteName: domain) ?? .standard
+        let stored = defaults.persistentDomain(forName: domain) ?? [:]
+        do {
+            if try coordinator.existingProfile() {
+                let id = try coordinator.libraryID()
+                if (stored["libraryID"] as? String) == id?.uuidString {
+                    return SettingsStore(defaults: defaults, values: stored, libraryID: id)
+                }
+                return SettingsStore(defaults: defaults, values: [:], libraryID: id)
+            }
+        } catch { /* LaunchSession reports and blocks inaccessible profiles. */ }
+        return SettingsStore(defaults: defaults, values: [:])
+    }
+
+    private(set) var libraryID: UUID?
+    func credentialAccount(_ account: String) -> String {
+        guard let libraryID else { return account }
+        return libraryID.uuidString + "." + account
+    }
 
     @Published var autoRefresh: Bool
     @Published var refreshMinutes: Int
@@ -101,39 +124,42 @@ final class SettingsStore: ObservableObject {
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = UserDefaults(suiteName: AppPaths.bundleId) ?? .standard) {
+    init(defaults: UserDefaults = UserDefaults(suiteName: AppPaths.bundleId) ?? .standard,
+         values: [String: Any]? = nil, libraryID: UUID? = nil) {
         self.defaults = defaults
+        self.libraryID = libraryID
+        let saved = values ?? defaults.dictionaryRepresentation()
         // Existing preferences identify an upgrade. An explicit false survives restarts
         // during unfinished onboarding, even after save() has written other defaults.
-        setupCompleted = defaults.object(forKey: "setupCompleted") as? Bool
+        setupCompleted = saved["setupCompleted"] as? Bool
             ?? ["enabledDesks", "autoRefresh", "lookbackHours", "worldMonitorEnabled", "bridgePort", "hermesAPIURL"]
-                .contains { defaults.object(forKey: $0) != nil }
+                .contains { saved[$0] != nil }
 
-        autoRefresh = defaults.object(forKey: "autoRefresh") as? Bool ?? true
-        refreshMinutes = min(120, max(5, defaults.object(forKey: "refreshMinutes") as? Int ?? 15))
-        worldMonitorEnabled = defaults.bool(forKey: "worldMonitorEnabled")
-        worldMonitorURL = defaults.string(forKey: "worldMonitorURL") ?? "http://127.0.0.1:3000"
-        worldMonitorVariant = defaults.string(forKey: "worldMonitorVariant") ?? "full"
-        lookbackHours = min(48, max(2, defaults.object(forKey: "lookbackHours") as? Double ?? 12))
-        maxPerDesk = min(50, max(5, defaults.object(forKey: "maxPerDesk") as? Int ?? 20))
-        weatherCity = defaults.string(forKey: "weatherCity") ?? "New York"
-        hermesAPIURL = defaults.string(forKey: "hermesAPIURL") ?? "http://127.0.0.1:8642"
-        hermesModel = defaults.string(forKey: "hermesModel") ?? "hermes-agent"
-        hermesUseCLI = defaults.object(forKey: "hermesUseCLI") as? Bool ?? true
-        openClawURL = defaults.string(forKey: "openClawURL") ?? "ws://127.0.0.1:18789"
-        bridgePort = defaults.object(forKey: "bridgePort") as? Int ?? 18765
-        marketSymbols = defaults.string(forKey: "marketSymbols")
+        autoRefresh = saved["autoRefresh"] as? Bool ?? true
+        refreshMinutes = min(120, max(5, saved["refreshMinutes"] as? Int ?? 15))
+        worldMonitorEnabled = saved["worldMonitorEnabled"] as? Bool ?? false
+        worldMonitorURL = saved["worldMonitorURL"] as? String ?? "http://127.0.0.1:3000"
+        worldMonitorVariant = saved["worldMonitorVariant"] as? String ?? "full"
+        lookbackHours = min(48, max(2, saved["lookbackHours"] as? Double ?? 12))
+        maxPerDesk = min(50, max(5, saved["maxPerDesk"] as? Int ?? 20))
+        weatherCity = saved["weatherCity"] as? String ?? "New York"
+        hermesAPIURL = saved["hermesAPIURL"] as? String ?? "http://127.0.0.1:8642"
+        hermesModel = saved["hermesModel"] as? String ?? "hermes-agent"
+        hermesUseCLI = saved["hermesUseCLI"] as? Bool ?? true
+        openClawURL = saved["openClawURL"] as? String ?? "ws://127.0.0.1:18789"
+        bridgePort = saved["bridgePort"] as? Int ?? 18765
+        marketSymbols = saved["marketSymbols"] as? String
             ?? "^GSPC,^DJI,^IXIC,SPY,QQQ,AAPL,MSFT,NVDA,GOOGL,AMZN,META,TSLA,BTC-USD,ETH-USD"
-        appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
-        markOnSelection = defaults.bool(forKey: "markOnSelection")
-        readerSize = min(24, max(13, defaults.object(forKey: "readerSize") as? Int ?? 17))
-        readerSort = ReaderSort(rawValue: defaults.string(forKey: "readerSort") ?? "") ?? .latest
-        menuVisible = defaults.object(forKey: "showMenuExtra") as? Bool ?? true
-        bridgeEnabled = defaults.bool(forKey: "bridgeEnabled")
-        agentsEnabled = defaults.bool(forKey: "agentsEnabled")
-        disabledSourceIDs = Set(defaults.stringArray(forKey: "disabledSourceIDs") ?? [])
-        customFeeds = CustomFeed.load(defaults.data(forKey: "customFeeds"))
-        if let raw = defaults.array(forKey: "enabledDesks") as? [String] {
+        appearance = AppearanceMode(rawValue: saved["appearance"] as? String ?? "") ?? .system
+        markOnSelection = saved["markOnSelection"] as? Bool ?? false
+        readerSize = min(24, max(13, saved["readerSize"] as? Int ?? 17))
+        readerSort = ReaderSort(rawValue: saved["readerSort"] as? String ?? "") ?? .latest
+        menuVisible = saved["showMenuExtra"] as? Bool ?? true
+        bridgeEnabled = saved["bridgeEnabled"] as? Bool ?? false
+        agentsEnabled = saved["agentsEnabled"] as? Bool ?? false
+        disabledSourceIDs = Set(saved["disabledSourceIDs"] as? [String] ?? [])
+        customFeeds = CustomFeed.load(saved["customFeeds"] as? Data)
+        if let raw = saved["enabledDesks"] as? [String] {
             enabledDesks = Set(raw.compactMap(Desk.init(rawValue:)))
         } else {
             enabledDesks = Set(Desk.allCases)
@@ -165,11 +191,13 @@ final class SettingsStore: ObservableObject {
         defaults.set(agentsEnabled, forKey: "agentsEnabled")
         defaults.set(disabledSourceIDs.sorted(), forKey: "disabledSourceIDs")
         defaults.set(enabledDesks.map(\.rawValue), forKey: "enabledDesks")
+        defaults.set(libraryID?.uuidString, forKey: "libraryID")
     }
 
     func beginProfile(importing preferences: MigrationSummary.Preferences? = nil, recovered: Bool = false,
-                      importedFeeds: [CustomFeed]? = nil) {
-        // A restored library is offline until the owner explicitly chooses refresh.
+                      importedFeeds: [CustomFeed]? = nil, libraryID: UUID? = nil) {
+        if let libraryID { self.libraryID = libraryID }
+        // Recovery is offline unless explicitly restoring a reviewed schedule.
         if recovered { autoRefresh = false }
         if let prefs = preferences {
             if let value = prefs.enabledDesks {
@@ -197,6 +225,10 @@ final class SettingsStore: ObservableObject {
             disabledSourceIDs = (preferences?.disabledBuiltIns ?? []).union(customFeeds.map(\.id))
             defaults.set(disabledSourceIDs.sorted(), forKey: "disabledSourceIDs")
             defaults.set(data, forKey: "customFeeds")
+        } else {
+            // Also replace stale feed data on a fresh start or an interrupted
+            // first open. Otherwise the next restart would load the old URLs.
+            defaults.set(try? JSONEncoder().encode(customFeeds), forKey: "customFeeds")
         }
         agentsEnabled = false
         bridgeEnabled = false
@@ -212,7 +244,7 @@ final class SettingsStore: ObservableObject {
     var openClawToken: String { readCredential("openclaw") }
 
     private func readCredential(_ account: String) -> String {
-        do { return try Keychain.get(account) ?? "" }
+        do { return try Keychain.get(credentialAccount(account)) ?? "" }
         catch { credentialError = error.localizedDescription; return "" }
     }
 }

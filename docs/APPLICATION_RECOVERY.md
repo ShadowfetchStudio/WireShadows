@@ -20,6 +20,8 @@ WireShadows keeps Agent News Bot intact. It uses a new application identity, a s
 
 Use **Start Fresh** only if you want a separate empty library. It leaves the old data where it is. If you already created a WireShadows library, back it up and verify it before moving it aside while the app is quit. Keep both copies. Relaunching with the standard folder absent presents the first-launch choices again.
 
+Each newly created or imported library has its own private `WireShadows-Library.id`. Keep this file with the folder. Preferences and optional Keychain accounts use this identifier to avoid reusing another library’s connections. Moving the folder aside and starting a new one replaces the active preferences, so include the settings export in your backup. If activation was interrupted before the settings were saved, the recovered library opens offline with default preferences. Review your sources and connection settings before enabling refresh.
+
 ## What the archive contains
 
 The native legacy backup includes the journal, optional cache and source-health databases, a Mac defaults export and the standard `Exports` tree when present. Use the command-line workflow below to include additional exported research folders. Empty export directories are preserved. A recognized pair of older linked latest/timestamped snapshots is copied as independent files. Other links, special files and unsafe paths are rejected.

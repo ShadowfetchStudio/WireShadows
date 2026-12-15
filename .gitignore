@@ -20,6 +20,8 @@ dist/
 *.sqlite-*
 *.sqlite3
 bridge.token
+WireShadows-Library.id
+WireShadows-Import.json
 .bridge-token-*
 *.xcuserstate
 *.dSYM/

@@ -98,7 +98,7 @@ struct SettingsView: View {
         originalCredentials = [:]
         settings.credentialError = ""
         for account in ["worldmonitor", "hermes-api", "openclaw"] {
-            do { originalCredentials[account] = try Keychain.get(account) ?? "" }
+            do { originalCredentials[account] = try Keychain.get(settings.credentialAccount(account)) ?? "" }
             catch { settings.credentialError += "\(account): \(error.localizedDescription)\n" }
         }
         worldMonitorKey = originalCredentials["worldmonitor"] ?? ""
@@ -383,7 +383,7 @@ struct SettingsView: View {
             }
             guard value != original else { continue }
             do {
-                try Keychain.set(value, account: account)
+                try Keychain.set(value, account: settings.credentialAccount(account))
                 if account == "hermes-api" { engine.invalidateAgent(.hermes) }
                 if account == "openclaw" { engine.invalidateAgent(.openclaw) }
                 originalCredentials[account] = value

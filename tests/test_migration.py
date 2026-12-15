@@ -72,6 +72,7 @@ def test_application_cutover_through_native_coordinator(legacy, swift_harness, t
     assert not (target / "configuration").exists()
     assert not list(tmp_path.glob(".WireShadows-Import-*/verified/configuration/*"))
     assert (target / "bridge.token").stat().st_mode & 0o777 == 0o600
+    assert (target / "WireShadows-Library.id").stat().st_mode & 0o777 == 0o600
     assert (target / "bridge.token").read_bytes() != (old / "bridge.token").read_bytes()
     receipt = target / "WireShadows-Import.json"
     assert receipt.stat().st_mode & 0o777 == 0o600
@@ -183,6 +184,27 @@ def test_research_only_backup_and_fresh_profile(legacy, swift_harness, tmp_path)
     assert operation(swift_harness, fresh, archive, "new").get("error")
 
 
+def test_new_library_ignores_previous_settings_and_keychain_namespace(tmp_path, swift_harness):
+    result = operation(swift_harness, tmp_path / "fresh", tmp_path / "earlier", "profile-isolation")
+    assert set(result) == {"same", "welcome", "interrupted", "distinct", "reopen", "keychain"}
+    assert all(result.values()), result
+
+
+@pytest.mark.parametrize("fault", ["symlink", "readable", "malformed", "directory"])
+def test_invalid_library_identity_blocks_open(tmp_path, swift_harness, fault):
+    dest = tmp_path / "WireShadows"
+    dest.mkdir(mode=0o700)
+    marker = dest / "WireShadows-Library.id"
+    if fault == "symlink":
+        marker.symlink_to(tmp_path / "missing")
+    elif fault == "directory":
+        marker.mkdir()
+    else:
+        marker.write_text("00000000-0102-0304-0506-0708090A0B0C" if fault == "readable" else "invalid")
+        marker.chmod(0o644 if fault == "readable" else 0o600)
+    assert "private WireShadows directory" in operation(swift_harness, dest, dest, "new")["error"]
+
+
 @pytest.mark.parametrize("fault", ["interrupted", "tamper", "existing", "linked", "wrong-root", "race", "legacy"])
 def test_failure_preserves_both_profiles(fault, legacy, swift_harness, tmp_path):
     old, archive, _ = legacy
@@ -208,7 +230,7 @@ def test_failure_preserves_both_profiles(fault, legacy, swift_harness, tmp_path)
     if fault == "existing":
         assert (target / "sentinel").exists()
     if fault == "race":
-        assert list(target.iterdir()) == []
+        assert [p.name for p in target.iterdir()] == ["WireShadows-Library.id"]
     if fault not in ("existing", "linked", "race", "legacy"):
         assert not target.exists()
     assert (old / "stories.sqlite").read_bytes() == before

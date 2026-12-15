@@ -15,6 +15,42 @@ enum ReaderWorkflow {
         throw Failure.timeout
     }
 
+    static func isolation(_ coordinator: MigrationCoordinator, old: URL) throws -> [String: Bool] {
+        let domain = "ai.shadowfetch.wireshadows.profile-test." + UUID().uuidString
+        let store = UserDefaults(suiteName: domain)!
+        defer { store.removePersistentDomain(forName: domain) }
+        let earlier = MigrationCoordinator(destination: old)
+        let firstID = try earlier.startFresh()
+        let first = SettingsStore.open(for: earlier, domain: domain)
+        first.beginProfile(libraryID: firstID)
+        first.agentsEnabled = true
+        first.worldMonitorEnabled = true
+        first.bridgeEnabled = true
+        first.hermesAPIURL = "https://previous.example.org"
+        first.markOnSelection = true
+        let custom = try CustomFeed(label: "Fixture", url: "https://www.example.org/feed", desk: .world)
+        try first.setCustomFeed(custom, enabled: true)
+        let same = SettingsStore.open(for: earlier, domain: domain)
+        let welcome = SettingsStore.open(for: coordinator, domain: domain)
+        let secondID = try coordinator.startFresh()
+        // Simulate a crash after the exclusive rename but before saving defaults.
+        let interrupted = SettingsStore.open(for: coordinator, domain: domain)
+        let skipped = !interrupted.setupCompleted && interrupted.customFeeds.isEmpty &&
+            !interrupted.bridgeEnabled && !interrupted.agentsEnabled && !interrupted.worldMonitorEnabled
+        if !interrupted.setupCompleted { interrupted.beginProfile(recovered: true) }
+        let reopened = SettingsStore.open(for: coordinator, domain: domain)
+        return [
+            "same": same.setupCompleted && same.customFeeds == [custom] && same.agentsEnabled && same.bridgeEnabled,
+            "welcome": !welcome.setupCompleted && !welcome.markOnSelection && welcome.customFeeds.isEmpty &&
+                !welcome.agentsEnabled && !welcome.worldMonitorEnabled && !welcome.bridgeEnabled,
+            "interrupted": skipped, "distinct": firstID != secondID,
+            "reopen": reopened.setupCompleted && reopened.libraryID == secondID &&
+                !reopened.autoRefresh && reopened.customFeeds.isEmpty && reopened.hermesAPIURL != first.hermesAPIURL,
+            "keychain": first.credentialAccount("hermes-api") == same.credentialAccount("hermes-api") &&
+                first.credentialAccount("hermes-api") != reopened.credentialAccount("hermes-api")
+        ]
+    }
+
     static func run(visit: Bool, stub: String? = nil) async throws -> [String: Any] {
         guard let home = ProcessInfo.processInfo.environment["WIRESHADOWS_HOME"], !home.isEmpty,
               AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "reader-workflow",
