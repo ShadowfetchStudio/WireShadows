@@ -1,6 +1,4 @@
 import Foundation
-import Darwin
-import WireFeedTransport
 
 enum HTTPTransport {
     struct Failure: LocalizedError {
@@ -19,7 +17,7 @@ enum HTTPTransport {
     }
 
     static func receive(_ request: URLRequest, timeout: TimeInterval = 14,
-                        maxBytes: Int = 4 * 1024 * 1024, redirects: Bool = true) async throws -> (Data, HTTPURLResponse) {
+                        maxBytes: Int = 4 * 1024 * 1024, redirects: Bool = false) async throws -> (Data, HTTPURLResponse) {
         try SourceAttempt.current?.check()
         do { return try await transfer(request, timeout: timeout, maxBytes: maxBytes, redirects: redirects) }
         catch {
@@ -31,41 +29,6 @@ enum HTTPTransport {
         }
     }
 
-    /// Every resolved address must be public. This uses the custom feed
-    /// transport's address policy, so redirects cannot reach special-purpose
-    /// ranges that direct custom feeds already refuse. IPv4-mapped and
-    /// well-known NAT64 (64:ff9b::/96) addresses are judged by their embedded
-    /// IPv4 address.
-    static func isPublicHost(_ host: String) -> Bool {
-        let trimmed = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
-        if trimmed == "localhost" || trimmed.hasSuffix(".local") || trimmed.hasSuffix(".internal") { return false }
-        var hints = addrinfo()
-        hints.ai_family = AF_UNSPEC
-        hints.ai_socktype = SOCK_STREAM
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(trimmed, nil, &hints, &result) == 0, let first = result else { return false }
-        defer { freeaddrinfo(first) }
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
-        while let info = cursor {
-            guard let sa = info.pointee.ai_addr else { return false }
-            var bytes: [UInt8]
-            switch info.pointee.ai_family {
-            case AF_INET:
-                bytes = withUnsafeBytes(of: sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }) { Array($0) }
-            case AF_INET6:
-                bytes = withUnsafeBytes(of: sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }) { Array($0) }
-                let mapped = bytes.prefix(10).allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF
-                let nat64 = bytes.prefix(12).elementsEqual([0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0])
-                if mapped || nat64 { bytes = Array(bytes.suffix(4)) }
-            default:
-                return false
-            }
-            guard bytes.withUnsafeBytes({ ws_feed_public_address($0.baseAddress, $0.count) }) else { return false }
-            cursor = info.pointee.ai_next
-        }
-        return true
-    }
-
     private static func transfer(_ request: URLRequest, timeout: TimeInterval,
                                  maxBytes: Int, redirects: Bool) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
@@ -73,59 +36,97 @@ enum HTTPTransport {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = max(0.1, timeout)
         configuration.timeoutIntervalForResource = max(0.1, timeout)
-        let session = URLSession(configuration: configuration, delegate: RedirectPolicy(allowed: redirects, initialURL: url), delegateQueue: nil)
+        let start = ProcessInfo.processInfo.systemUptime
+        let channel = AsyncThrowingStream<(Data, HTTPURLResponse), Error>.makeStream()
+        let receiver = ResponseBuffer(limit: maxBytes, result: channel.continuation)
+        let session = URLSession(configuration: configuration, delegate: receiver, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        guard (200..<300).contains(http.statusCode) || http.statusCode == 304 else { throw Failure(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After")) }
-        if http.statusCode == 304 { return (Data(), http) }
-        // URLSession yields decoded bytes; compressed transfers cannot bypass the cap.
-        var data = Data()
-        for try await byte in bytes {
-            guard data.count < maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
-            data.append(byte)
+        try Task.checkCancellation()
+        session.dataTask(with: request).resume()
+        var iterator = channel.stream.makeAsyncIterator()
+        let response = try await iterator.next()
+        try Task.checkCancellation()
+        guard let (data, http) = response else { throw URLError(.badServerResponse) }
+        if (200..<300).contains(http.statusCode) || http.statusCode == 304 { return (data, http) }
+        if redirects, request.httpMethod == "GET", maxBytes == 4 * 1024 * 1024,
+           let target = redirectTarget(http) {
+            // Rebuild a public GET without cookies, credentials or origin validators.
+            // Each new socket is checked by the existing feed adapter.
+            let remaining = timeout - (ProcessInfo.processInfo.systemUptime - start)
+            let redirected = try await PublicFeedTransport.redirected(target, remaining: remaining)
+            var fields = [String: String]()
+            fields["ETag"] = redirected.etag
+            fields["Last-Modified"] = redirected.lastModified
+            guard !redirected.notModified,
+                  let final = HTTPURLResponse(url: target, statusCode: 200, httpVersion: nil, headerFields: fields)
+            else { throw URLError(.badServerResponse) }
+            return (redirected.data, final)
         }
-        return (data, http)
+        throw Failure(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+    }
+
+    static func redirectTarget(_ response: HTTPURLResponse) -> URL? {
+        guard [301, 302, 303, 307, 308].contains(response.statusCode),
+              let origin = response.url, origin.scheme?.lowercased() == "https",
+              let location = response.value(forHTTPHeaderField: "Location"), !location.isEmpty,
+              let url = URL(string: location, relativeTo: origin)?.absoluteURL,
+              url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443, let host = url.host, CustomFeed.isDomain(host)
+        else { return nil }
+        return url
     }
 }
 
-private final class RedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    let allowed: Bool
-    let initialLoopback: Bool
-    private var count = 0
-    init(allowed: Bool, initialURL: URL) {
-        self.allowed = allowed
-        self.initialLoopback = Self.isLoopbackHost(initialURL.host)
+/// One serial URLSession delegate queue owns the bytes. Only the finished
+/// response crosses into Swift concurrency, so a slow consumer cannot queue chunks.
+private final class ResponseBuffer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    typealias Output = AsyncThrowingStream<(Data, HTTPURLResponse), Error>.Continuation
+    private let limit: Int
+    private let result: Output
+    private var body = Data()
+    private var response: HTTPURLResponse?
+
+    init(limit: Int, result: Output) {
+        self.limit = limit
+        self.result = result
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        count += 1
-        let fromScheme = response.url?.scheme?.lowercased() ?? ""
-        let toScheme = request.url?.scheme?.lowercased() ?? ""
-        let downgrade = fromScheme == "https" && toScheme != "https"
-        guard allowed, count <= 5, !downgrade, let url = request.url,
-              ["http", "https"].contains(toScheme), let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil else {
-            completionHandler(nil); return
-        }
-        // Block remote feeds from redirecting to loopback, private LAN, link-local, or cloud metadata IPs.
-        if !initialLoopback && !HTTPTransport.isPublicHost(host) {
-            completionHandler(nil); return
-        }
-        var sanitized = request
-        let crossOrigin = response.url?.scheme?.lowercased() != toScheme
-            || response.url?.host?.lowercased() != host.lowercased()
-            || response.url?.port != url.port
-        if crossOrigin {
-            sanitized.setValue(nil, forHTTPHeaderField: "Authorization")
-            sanitized.setValue(nil, forHTTPHeaderField: "Cookie")
-        }
-        completionHandler(sanitized)
+        completionHandler(nil)
     }
 
-    private static func isLoopbackHost(_ host: String?) -> Bool {
-        guard let h = host?.lowercased() else { return false }
-        return ["localhost", "127.0.0.1", "::1", "[::1]"].contains(h)
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse else {
+            result.finish(throwing: URLError(.badServerResponse))
+            completionHandler(.cancel)
+            return
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            result.yield((Data(), http))
+            result.finish()
+            completionHandler(.cancel)
+            return
+        }
+        self.response = http
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard limit >= body.count, data.count <= limit - body.count else {
+            result.finish(throwing: URLError(.dataLengthExceedsMaximum))
+            dataTask.cancel()
+            return
+        }
+        body.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { result.finish(throwing: error) }
+        else if let response {
+            result.yield((body, response))
+            result.finish()
+        } else { result.finish(throwing: URLError(.badServerResponse)) }
     }
 }

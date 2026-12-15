@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Security
 import SQLite3
+import WireFeedTransport
 
 @main struct IntegrationHarness {
     static func main() async throws {
@@ -95,7 +96,13 @@ import SQLite3
         }
         if args[1] == "public-hosts" {
             let hosts = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[2]))) as! [String]
-            try output(["public": hosts.map(HTTPTransport.isPublicHost)])
+            let allowed = hosts.map { host -> Bool in
+                var bytes = [UInt8](repeating: 0, count: 16)
+                let ipv6 = host.contains(":")
+                guard inet_pton(ipv6 ? AF_INET6 : AF_INET, host, &bytes) == 1 else { return false }
+                return ws_feed_public_address(bytes, ipv6 ? 16 : 4)
+            }
+            try output(["public": allowed])
             return
         }
         if args[1] == "refresh-workflow" {
@@ -231,6 +238,27 @@ import SQLite3
                 })
                 try output(["archive": archive.path])
             } catch { try output(["error": error.localizedDescription]) }
+            return
+        }
+        if args[1] == "redirect-policy" {
+            let origin = URL(string: "https://news.example.org/path/feed")!
+            let locations = ["/new", "https://cdn.example.org/feed", "http://news.example.org",
+                             "https://localhost/feed", "https://user@example.org/", "https://example.org:8443/"]
+            let destinations = locations.map { value in
+                let response = HTTPURLResponse(url: origin, statusCode: 302, httpVersion: nil,
+                                               headerFields: ["Location": value])!
+                return HTTPTransport.redirectTarget(response)?.absoluteString ?? ""
+            }
+            try output(["urls": destinations])
+            return
+        }
+        if args[1] == "http-cancel" {
+            let url = URL(string: args[2])!
+            let work = Task { try await Net.data(from: url) }
+            try await Task.sleep(for: .milliseconds(150))
+            work.cancel()
+            do { _ = try await work.value; try output(["cancelled": false]) }
+            catch { try output(["cancelled": error is CancellationError]) }
             return
         }
         if args[1] == "http-get" {

@@ -15,7 +15,7 @@ typedef enum {
     WS_FEED_TIMED_OUT = -4, WS_FEED_CANCELLED = -5, WS_FEED_CERTIFICATE = -6
 } WSFeedError;
 int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
-                const char *etag, const char *last_modified);
+                const char *etag, const char *last_modified, long redirect_timeout_ms);
 const uint8_t *ws_feed_data(const WSFeedTransfer *transfer);
 size_t ws_feed_length(const WSFeedTransfer *transfer);
 const char *ws_feed_etag(const WSFeedTransfer *transfer);

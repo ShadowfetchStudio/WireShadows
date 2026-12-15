@@ -138,8 +138,14 @@ enum PublicFeedTransport {
         }
         deinit { ws_feed_destroy(ref) }
         func cancel() { ws_feed_cancel(ref) }
-        func get(_ address: String, etag: String?, modified: String?) throws -> (ConditionalResponse?, Int, String?) {
-            let code = ws_feed_get(ref, address, UserAgent.current, etag ?? "", modified ?? "")
+        func get(_ address: String, etag: String?, modified: String?, deadline: TimeInterval?) throws -> (ConditionalResponse?, Int, String?) {
+            var milliseconds = 0
+            if let deadline {
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                guard remaining >= 0.001 else { throw Issue.timeout }
+                milliseconds = Int(min(14, remaining) * 1000)
+            }
+            let code = ws_feed_get(ref, address, UserAgent.current, etag ?? "", modified ?? "", milliseconds)
             switch code {
             case Int32(WS_FEED_ADDRESS.rawValue): throw Issue.blocked
             case Int32(WS_FEED_SIZE.rawValue): throw Issue.tooLarge
@@ -162,19 +168,30 @@ enum PublicFeedTransport {
     }
 
     static func fetch(_ raw: String, etag: String? = nil, modified: String? = nil) async throws -> ConditionalResponse {
-        let address = try CustomFeed.address(raw)
+        try await run(CustomFeed.address(raw), etag: etag, modified: modified, deadline: nil)
+    }
+
+    static func redirected(_ target: URL, remaining: TimeInterval) async throws -> ConditionalResponse {
+        guard remaining > 0 else { throw Issue.timeout }
+        return try await run(target.absoluteString, etag: nil, modified: nil,
+                             deadline: ProcessInfo.processInfo.systemUptime + remaining)
+    }
+
+    private static func run(_ address: String, etag: String?, modified: String?,
+                            deadline: TimeInterval?) async throws -> ConditionalResponse {
         try Task.checkCancellation()
         try SourceAttempt.current?.check()
         let transfer = try Transfer()
         let result = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 queue.addOperation {
-                    continuation.resume(with: Result { try transfer.get(address, etag: etag, modified: modified) })
+                    continuation.resume(with: Result { try transfer.get(address, etag: etag, modified: modified, deadline: deadline) })
                 }
             }
         } onCancel: { transfer.cancel() }
         try Task.checkCancellation()
         guard let response = result.0 else {
+            if deadline != nil { throw HTTPTransport.Failure(status: result.1, retryAfter: result.2) }
             SourceAttempt.current?.record("http_\(result.1)", retryAfter: result.2)
             throw Issue.status(result.1)
         }

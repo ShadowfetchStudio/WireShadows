@@ -45,11 +45,14 @@ int main(void) {
     assert(header_line(etag, 1, strlen(etag), state) == strlen(etag));
     assert(header_line(time, 1, strlen(time), state) == strlen(time));
     assert(!strcmp(ws_feed_etag(state), "\"v1\"") && !strcmp(ws_feed_retry_after(state), "60"));
+    char next[] = "HTTP/2 200\r\n";
+    assert(header_line(next, 1, strlen(next), state) == strlen(next));
+    assert(!*ws_feed_etag(state) && !*ws_feed_retry_after(state));
     assert(header_line(chunk, 1, WS_HEADERS_MAX + 1, state) == 0);
     assert(progress(state, 0, 0, 0, 0) == 0);
     ws_feed_cancel(state);
     assert(progress(state, 0, 0, 0, 0) == 1);
-    assert(ws_feed_get(state, "https://example.org", "fixture", NULL, NULL) == WS_FEED_CANCELLED);
+    assert(ws_feed_get(state, "https://example.org", "fixture", NULL, NULL, 0) == WS_FEED_CANCELLED);
     ws_feed_destroy(state);
     return 0;
 }

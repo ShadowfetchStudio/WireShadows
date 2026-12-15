@@ -127,6 +127,10 @@ static size_t header_line(char *p, size_t size, size_t length, void *context) {
         return 0;
     }
     transfer->headers += length;
+    // A redirect or an informational response starts a new header block.
+    if (length >= 5 && !memcmp(p, "HTTP/", 5)) {
+        transfer->etag[0] = transfer->modified[0] = transfer->retry_after[0] = 0;
+    }
     const char *names[] = {"ETag:", "Last-Modified:", "Retry-After:"};
     char *values[] = {transfer->etag, transfer->modified, transfer->retry_after};
     for (size_t i = 0; i < 3; i++) {
@@ -154,7 +158,7 @@ static bool add_validator(struct curl_slist **headers, const char *name, const c
 }
 
 int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
-                const char *etag, const char *last_modified) {
+                const char *etag, const char *last_modified, long redirect_timeout_ms) {
     if (atomic_load(&transfer->cancelled)) return WS_FEED_CANCELLED;
     if (pthread_once(&once, prepare_curl) || init_result != CURLE_OK) return WS_FEED_FAILED;
     CURL *easy = curl_easy_init();
@@ -162,7 +166,7 @@ int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
     int result = WS_FEED_FAILED;
     long status = 0;
     struct curl_slist *headers = curl_slist_append(NULL,
-        "Accept: application/rss+xml, application/atom+xml, application/xml, text/xml");
+        redirect_timeout_ms > 0 ? "Accept: */*" : "Accept: application/rss+xml, application/atom+xml, application/xml, text/xml");
     if (!headers || !add_validator(&headers, "If-None-Match", etag) ||
         !add_validator(&headers, "If-Modified-Since", last_modified)) goto cleanup;
 #define SET(option, value) do { if (curl_easy_setopt(easy, option, value) != CURLE_OK) goto cleanup; } while (0)
@@ -171,14 +175,16 @@ int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
     SET(CURLOPT_HTTPHEADER, headers);
     SET(CURLOPT_PROTOCOLS_STR, "https");
     SET(CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
-    SET(CURLOPT_FOLLOWLOCATION, 0L);
+    SET(CURLOPT_FOLLOWLOCATION, redirect_timeout_ms > 0 ? 1L : 0L);
+    SET(CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    SET(CURLOPT_MAXREDIRS, 4L);
     SET(CURLOPT_PROXY, "");
     SET(CURLOPT_NETRC, (long)CURL_NETRC_IGNORED);
     SET(CURLOPT_SSL_VERIFYPEER, 1L);
     SET(CURLOPT_SSL_VERIFYHOST, 2L);
     SET(CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
     SET(CURLOPT_NOSIGNAL, 1L);
-    SET(CURLOPT_TIMEOUT_MS, 14000L);
+    SET(CURLOPT_TIMEOUT_MS, redirect_timeout_ms > 0 ? redirect_timeout_ms : 14000L);
     SET(CURLOPT_CONNECTTIMEOUT_MS, 8000L);
     SET(CURLOPT_OPENSOCKETFUNCTION, open_public_socket);
     SET(CURLOPT_OPENSOCKETDATA, transfer);
