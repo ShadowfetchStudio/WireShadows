@@ -73,6 +73,8 @@ extension StoryStore {
                 target.story["desks"] = Set(source.story["desks"] as? [String] ?? [source.story["desk"] as! String]).union(target.story["desks"] as? [String] ?? [target.story["desk"] as! String]).sorted()
                 target.story["observation_version"] = max(source.story["observation_version"] as? Int ?? 0, target.story["observation_version"] as? Int ?? 0)
                 source.story["merged_into"] = targetID
+                if source.state["bookmarked"] as? Bool == true { target.state["bookmarked"] = true }
+                try mergeReader(db, from: sid, into: targetID)
                 try run(db, "UPDATE members SET story_id=? WHERE story_id=?", [targetID, sid])
                 after = [source, target]
             }
@@ -99,6 +101,7 @@ extension StoryStore {
                 try run(db, "INSERT INTO events(story_id,payload) VALUES (?,?)", [id, try encode(story)])
                 let seq = Int(try run(db, "SELECT last_insert_rowid()")[0][0])!
                 story["event_seq"] = seq
+                try indexReader(db, story: story, fallback: now.timeIntervalSince1970)
                 try run(db, "INSERT OR REPLACE INTO stories VALUES (?,?,?)", [id, try encode(story), String(now.timeIntervalSince1970)])
                 try run(db, "INSERT OR REPLACE INTO editorial VALUES (?,?)", [id, try encode(state)])
                 refs.append(["id": id, "revision": story["revision"]!, "editorial_version": state["version"]!, "event_seq": seq])

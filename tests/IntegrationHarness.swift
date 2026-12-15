@@ -211,6 +211,60 @@ import Security
             return
         }
         let store = StoryStore(path: URL(fileURLWithPath: args[2]))
+        if args[1] == "reader" {
+            let raw = try Data(contentsOf: URL(fileURLWithPath: args[3]))
+            let request = try JSONSerialization.jsonObject(with: raw) as! [String: Any]
+            do {
+                let id = request["id"] as? String ?? ""
+                let rev = request["revision"] as? Int ?? 1
+                switch request["action"] as? String {
+                case "read": try store.changeReader(id, revision: rev, .read(request["value"] as! Bool))
+                case "follow": try store.changeReader(id, revision: rev, .follow(request["value"] as! Bool))
+                case "seen": try store.changeReader(id, revision: rev, .seen(request["event"] as! Int))
+                case "clear": try store.clearReadingHistory()
+                default: break
+                }
+                var query = ReaderQuery()
+                query.text = request["q"] as? String ?? ""
+                query.source = request["source"] as? String ?? ""
+                query.desk = (request["desk"] as? String).flatMap(Desk.init(rawValue:))
+                query.since = (request["since"] as? Double).map(Date.init(timeIntervalSince1970:))
+                query.until = (request["until"] as? Double).map(Date.init(timeIntervalSince1970:))
+                query.limit = request["limit"] as? Int ?? 50
+                query.currentIDs = (request["ids"] as? [String]).map(Set.init)
+                query.unread = request["unread"] as? Bool ?? false
+                query.following = request["following"] as? Bool ?? false
+                query.updatesOnly = request["updates"] as? Bool ?? false
+                query.saved = request["saved"] as? Bool ?? false
+                query.includeMuted = request["include_muted"] as? Bool ?? false
+                query.sort = ReaderSort(rawValue: request["sort"] as? String ?? "") ?? .latest
+                if let cursor = request["cursor"] as? [String: Any] {
+                    query.cursor = try JSONDecoder().decode(ReaderCursor.self, from: JSONSerialization.data(withJSONObject: cursor))
+                }
+                var times: [Double] = []
+                let start = Date()
+                let counts = try store.readerCounts()
+                let setup = -start.timeIntervalSinceNow * 1000
+                var page: ReaderPage!
+                for _ in 0..<max(1,min(request["repeat"] as? Int ?? 1,100)) {
+                    let began = Date()
+                    page = try store.readerPage(query)
+                    times.append(-began.timeIntervalSinceNow * 1000)
+                }
+                let rows: [[String: Any]] = page.items.map { item in
+                    ["id":item.id,"revision":item.revision,"unread":item.unread,"updated":item.updatedSinceRead,
+                     "follow":item.following,"saved":item.saved,"changed":item.followUpdate,"event":item.event,
+                     "reports":item.reports().count,"safe":item.safeLinks,"can_open":item.link != nil]
+                }
+                let cursor: Any = try page.next.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
+                try output(["items":rows,"next":cursor,"times":times,"setup":setup,"saved":counts.saved,
+                            "followed":counts.followed,"updates":counts.updates,"alerts":counts.alerts])
+            } catch LibraryFailure.conflict { try output(["error":"conflict"]) }
+              catch LibraryFailure.missing { try output(["error":"missing"]) }
+              catch LibraryFailure.invalid { try output(["error":"invalid"]) }
+              catch { try output(["error":"storage"]) }
+            return
+        }
         if args[1] == "library-op" {
             let value = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[3]))) as! [String: Any]
             switch value["op"] as? String {

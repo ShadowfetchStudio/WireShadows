@@ -48,6 +48,7 @@ final class StoryStore: @unchecked Sendable {
                     }
                     try run(db, "INSERT INTO migrations VALUES ('canonical-v2')")
                 }
+                try migrateReader(db)
                 try run(db, "COMMIT")
                 initialized = true
             } catch { _ = try? run(db, "ROLLBACK"); throw error }
@@ -246,6 +247,7 @@ final class StoryStore: @unchecked Sendable {
                     changed.append(try Article.fromWire(story))
                 }
                 try run(db, "INSERT OR REPLACE INTO stories VALUES (?,?,?)", [id, try encode(story), String(now.timeIntervalSince1970)])
+                try indexReader(db, story: story, fallback: now.timeIntervalSince1970)
             }
             try recordAlerts(db, storyIDs: changed.map(\.id))
             return changed

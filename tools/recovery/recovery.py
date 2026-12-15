@@ -38,7 +38,12 @@ SCHEMAS = {
     },
     "source-health.sqlite": {"source_health": "id payload"},
 }
-OPTIONAL_SCHEMAS = {"stories.sqlite": {"journal_retention": "id payload", "watch_clock": "id value", "watch_alerts": "name payload", "watch_matches": "alert story_id seq revision subscription_version seen_seq"}}
+OPTIONAL_SCHEMAS = {"stories.sqlite": {
+    "journal_retention": "id payload", "watch_clock": "id value", "watch_alerts": "name payload",
+    "watch_matches": "alert story_id seq revision subscription_version seen_seq",
+    "reader_story_state": "story_id read_at read_revision followed_at follow_seen_seq",
+    "reader_catalog": "story_id sort_at source desk revision event_seq names desks terms",
+}}
 EXCLUDED = ["bridge credentials", "Keychain secrets", "application preferences and Linux config",
             "exported files and snapshots", "agent inboxes/outboxes", "application binaries"]
 
@@ -110,6 +115,32 @@ def inspect(path: Path, name: str, deadline: float):
                     if db.execute(f'SELECT 1 FROM "{table}" WHERE {invalid} LIMIT 1').fetchone():
                         raise RecoveryError(f"Invalid JSON record: {table}")
         if name == "stories.sqlite":
+            reader_tables = tables & {"reader_story_state", "reader_catalog"}
+            if reader_tables:
+                if len(reader_tables) != 2 or not db.execute("SELECT 1 FROM migrations WHERE name='reader-v1'").fetchone():
+                    raise RecoveryError("Incomplete reader migration")
+                if db.execute("""
+                    SELECT 1 FROM reader_story_state r LEFT JOIN stories s ON s.id=r.story_id
+                     WHERE s.id IS NULL OR (read_at IS NULL)!=(read_revision IS NULL)
+                        OR (followed_at IS NULL)!=(follow_seen_seq IS NULL)
+                        OR (read_revision IS NOT NULL AND (typeof(read_revision)!='integer' OR read_revision<1
+                            OR read_revision>coalesce(json_extract(s.payload,'$.revision'),1)
+                            OR typeof(read_at) NOT IN ('real','integer') OR read_at<0))
+                        OR (follow_seen_seq IS NOT NULL AND (typeof(follow_seen_seq)!='integer' OR follow_seen_seq<0
+                            OR follow_seen_seq>coalesce(json_extract(s.payload,'$.event_seq'),0)
+                            OR typeof(followed_at) NOT IN ('real','integer') OR followed_at<0))
+                    LIMIT 1""").fetchone():
+                    raise RecoveryError("Invalid reader state")
+                if db.execute("""
+                    SELECT 1 FROM reader_catalog c LEFT JOIN stories s ON s.id=c.story_id
+                     WHERE s.id IS NULL OR json_extract(s.payload,'$.merged_into') IS NOT NULL
+                        OR json_type(c.names)!='array' OR c.revision!=coalesce(json_extract(s.payload,'$.revision'),1)
+                        OR c.event_seq!=coalesce(json_extract(s.payload,'$.event_seq'),0)
+                    UNION ALL
+                    SELECT 1 FROM stories s LEFT JOIN reader_catalog c ON c.story_id=s.id
+                     WHERE c.story_id IS NULL AND json_extract(s.payload,'$.merged_into') IS NULL LIMIT 1
+                    """).fetchone():
+                    raise RecoveryError("Incomplete or stale reader catalog")
             for (raw,) in db.execute("SELECT payload FROM library_preferences WHERE kind='storage' AND name='ingestion-policy'"):
                 policy=json.loads(raw)
                 if (not isinstance(policy,dict) or set(policy)!={'version','max_journal_bytes','min_free_bytes'}

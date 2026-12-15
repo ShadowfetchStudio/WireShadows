@@ -1,0 +1,143 @@
+"""Exercise the real Swift journal through a fresh process for each reader action."""
+from datetime import timedelta
+import json
+from pathlib import Path
+import sqlite3
+
+import pytest
+
+from test_worldmonitor import NOW, article, journal_runtime, swift_harness, swift
+from agent_newsbot import recovery
+from agent_newsbot.stories import StoryStore
+
+
+@pytest.fixture
+def reader(swift_harness, tmp_path):
+    def perform(path, **options):
+        file = tmp_path / "reader.json"
+        file.write_text(json.dumps(options))
+        return swift(swift_harness, "reader", path, file)
+    return perform
+
+
+native = pytest.mark.parametrize("journal_runtime", ["swift"], indirect=True)
+
+
+@native
+def test_read_follow_and_seen_have_separate_revision_guards(journal_runtime, reader, tmp_path):
+    db = journal_runtime
+    db.alert_change(dict(action="subscribe", filters={"q": "lunar"}, name="Moon",
+                         expected_version=0, enabled=True))
+    row = db.ingest([article()])[0]
+    sid = row["id"]
+    initial = db.save_editorial(sid, dict(expected_revision=1, expected_editorial_version=0,
+                                         bookmarked=True, generate=True, notes="Personal note"))
+    approved = db.save_editorial(sid, dict(expected_revision=1, expected_editorial_version=1,
+                                          platform_status={"x": "approved"}))
+    assert initial["editorial"]["bookmarked"]
+    events = db.pending("reader")
+    assert reader(db.path, ids=[])["items"] == []
+    assert reader(db.path, ids=[sid])["items"][0]["saved"]
+    assert not reader(db.path, action="read", id=sid, value=True)["items"][0]["unread"]
+    first = reader(db.path, action="follow", id=sid, value=True)
+    assert first["followed"] == first["saved"] == first["alerts"] == 1
+    assert first["updates"] == 0 and not first["items"][0]["changed"]
+    assert reader(db.path, unread=True)["items"] == []
+    assert db.editorial(sid) == approved
+    assert db.pending("reader") == events
+    assert db.ingest([article()]) == []
+    assert not reader(db.path, updates=True)["items"]
+    updated = db.ingest([article(summary="Revised launch time")])[0]
+    revision = updated["revision"]
+    assert reader(db.path, action="read", id=sid, value=True) == {"error": "conflict"}
+    results = reader(db.path, updates=True, unread=True, saved=True)
+    assert results["updates"] == 1 and results["items"][0]["updated"]
+    assert reader(db.path, action="seen", id=sid, revision=revision, event=row["event_seq"]) == {"error": "conflict"}
+    read = reader(db.path, action="read", id=sid, revision=revision, value=True)
+    assert read["updates"] == read["alerts"] == 1
+    seen = reader(db.path, action="seen", id=sid, revision=revision, event=updated["event_seq"])
+    assert seen["updates"] == 0 and seen["alerts"] == 1
+    assert not seen["items"][0]["unread"]
+    cleared = reader(db.path, action="clear")
+    assert cleared["items"][0]["unread"] and cleared["saved"] == cleared["followed"] == 1
+    assert len(db.revisions(sid)) == 2
+    assert db.editorial(sid)["editorial"]["notes"] == "Personal note"
+    assert reader(db.path, action="follow", id=sid, revision=revision, value=False)["followed"] == 0
+
+
+@native
+def test_location_filters_paging_mutes_and_literal_unicode(journal_runtime, reader):
+    db = journal_runtime
+    titles = ["Europa ice observations", "Ancient pine forests", "Computer chip design",
+              "Biology of honeybees", "Transit station reopens", "Mountain survey"]
+    items = []
+    for i, title in enumerate(titles):
+        item = article(url=f"https://example.com/story-{i}", title=title,
+                       summary="Café 100%_finished" if i == 0 else "Archive report")
+        item["desk"] = ["science", "tech"][i % 2]
+        item["source"] = ["A News", "B News", "C News"][i % 3]
+        item["published"] = (NOW - timedelta(hours=i // 2)).isoformat()
+        items.append(item)
+    assert len(db.ingest(items)) == 6
+    for sort in ("Latest", "Source", "Desk"):
+        all_ids = [r["id"] for r in reader(db.path, sort=sort)["items"]]
+        pages, cursor = [], None
+        for _ in range(3):
+            response = reader(db.path, limit=2, cursor=cursor, sort=sort)
+            pages += [r["id"] for r in response["items"]]
+            cursor = response["next"]
+        assert len(set(pages)) == 6 and pages == all_ids and cursor is None
+    assert len(reader(db.path, limit=0)["items"]) == 1
+    assert len(reader(db.path, since=NOW.timestamp() - 10)["items"]) == 2
+    assert len(reader(db.path, until=NOW.timestamp() - 10)["items"]) == 4
+    assert len(reader(db.path, desk="tech", source="B N")["items"]) == 1
+    assert len(reader(db.path, q="cafe 100%_")["items"]) == 1
+    assert reader(db.path, q="' OR 1=1 --")["items"] == []
+    assert reader(db.path, q="x" * 301) == {"error": "invalid"}
+    db.library_settings("mute", "A News", True, write=True)
+    assert len(reader(db.path)["items"]) == 4
+    assert len(reader(db.path, include_muted=True)["items"]) == 6
+
+
+@native
+def test_merge_split_and_stale_actions(journal_runtime, reader):
+    db = journal_runtime
+    a, b = db.ingest([article(), article(url="https://example.com/b", title="Museum restores early paintings")])
+    a_id, b_id = a["id"], b["id"]
+    db.save_editorial(a_id, dict(expected_revision=1, expected_editorial_version=0, bookmarked=True))
+    reader(db.path, action="follow", id=a_id, value=True)
+    reader(db.path, action="read", id=b_id, value=True)
+    op = dict(action="merge", operation_id="merge-1", source_id=a_id, target_id=b_id,
+              expected_revision=1, expected_editorial_version=1, target_revision=1,
+              target_editorial_version=0, reason="Synthetic shared coverage")
+    first = db.repair_group(op)
+    assert db.repair_group(op) == first
+    result = reader(db.path, following=True, saved=True)
+    assert len(result["items"]) == 1 and result["items"][0]["id"] == b_id
+    assert result["items"][0]["unread"] and result["items"][0]["reports"] == 2
+    assert reader(db.path, action="read", id=a_id, revision=2, value=True) == {"error": "conflict"}
+    db.repair_group(dict(action="split", operation_id="split-1", source_id=b_id, expected_revision=2,
+                         expected_editorial_version=1, source_urls=[a["url"]], reason="Separate reports"))
+    rows = reader(db.path)["items"]
+    assert len(rows) == 2
+    child = next(r for r in rows if r["id"] != b_id)
+    assert child["unread"] and not child["follow"] and not child["saved"]
+
+
+def test_reader_upgrades_legacy_alias_and_round_trips_recovery(reader, tmp_path):
+    original = tmp_path / "original"
+    db = StoryStore(original / "stories.sqlite")
+    row = db.ingest([article()])[0]
+    with sqlite3.connect(db.path) as conn:
+        conn.execute("INSERT INTO identity_aliases VALUES (?,?)", ("old-alias", row["id"]))
+    reader(db.path, id="old-alias", action="read", value=True)
+    reader(db.path, id="old-alias", action="follow", value=True)
+    recovery.backup(original, tmp_path / "archive")
+    recovery.restore(tmp_path / "archive", tmp_path / "restored")
+    results = reader(tmp_path / "restored/stories.sqlite")
+    assert not results["items"][0]["unread"] and results["followed"] == 1
+    assert reader(db.path, action="read", id="old-alias", value=False)["items"][0]["unread"]
+    with sqlite3.connect(db.path) as conn:
+        conn.execute("UPDATE reader_story_state SET follow_seen_seq=999")
+    with pytest.raises(ValueError, match="reader state"):
+        recovery.backup(original, tmp_path / "bad")
