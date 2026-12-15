@@ -204,6 +204,7 @@ final class ReaderModel: ObservableObject {
     private struct PageTarget {
         let cursors: [ReaderCursor]
         let selectLast: Bool
+        let adjacent: Bool
     }
     private var retryTarget: PageTarget?
     private var cursors: [ReaderCursor] = []
@@ -247,14 +248,14 @@ final class ReaderModel: ObservableObject {
     }
 
     @discardableResult
-    func changePage(forward: Bool, selectLast: Bool = false) -> Bool {
+    func changePage(forward: Bool, adjacent: Bool = false) -> Bool {
         guard !loading else { return false }
         var proposed = cursors
         if forward, let next { proposed.append(next) }
         else if !forward, !proposed.isEmpty { proposed.removeLast() }
         else { return false }
         markTask?.cancel()
-        load(target: PageTarget(cursors: proposed, selectLast: selectLast))
+        load(target: PageTarget(cursors: proposed, selectLast: adjacent && !forward, adjacent: adjacent))
         return true
     }
 
@@ -337,7 +338,7 @@ final class ReaderModel: ObservableObject {
                 self.loading = false
                 // Commit the cursor, rows and selection together only after a successful read.
                 if result.items.isEmpty, !proposed.isEmpty {
-                    self.load(target: PageTarget(cursors: Array(proposed.dropLast()), selectLast: true))
+                    self.load(target: PageTarget(cursors: Array(proposed.dropLast()), selectLast: true, adjacent: false))
                     return
                 }
                 let index = keepPosition ? self.items.firstIndex(where: { $0.id == self.selection }) ?? 0 : 0
@@ -347,7 +348,9 @@ final class ReaderModel: ObservableObject {
                 self.counts = totals
                 self.next = result.next
                 if let target {
-                    self.selection = target.selectLast ? self.items.last?.id : self.items.first?.id
+                    let id = target.selectLast ? self.items.last?.id : self.items.first?.id
+                    if target.adjacent, let id { self.select(id) }
+                    else { self.selection = id }
                 } else if !self.items.contains(where: { $0.id == self.selection }) {
                     self.selection = self.items.isEmpty ? nil : self.items[min(index, self.items.count - 1)].id
                 }
@@ -391,7 +394,7 @@ final class ReaderModel: ObservableObject {
         }
         let target = forward ? current + 1 : current - 1
         guard items.indices.contains(target) else {
-            return changePage(forward: forward, selectLast: !forward)
+            return changePage(forward: forward, adjacent: true)
         }
         select(items[target].id)
         return true

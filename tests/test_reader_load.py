@@ -79,6 +79,7 @@ def test_reader_page_boundaries_and_filter_position(tmp_path, swift_harness):
     assert result["afterRead"] == "story-00018", result
     assert result["final"] == "story-00104" and result["page"] == 3, result
     assert result["retried"], result
+    assert result["autoRead"] and result["passivePage"], result
     assert result["atEnd"] and result["reset"] and result["survivedFailure"], result
 
 

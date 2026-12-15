@@ -69,6 +69,14 @@ enum ReaderWorkflow {
         model.retryLoad()
         try await settle { !model.loading }
         output["retried"] = model.problem.isEmpty && model.page == 2 && model.selection == "story-00050"
+        model.engine.settings.markOnSelection = true
+        model.selectAdjacent(forward: false)
+        try await settle { !model.loading && !model.writing && model.selected?.unread == false }
+        output["autoRead"] = model.selection == "story-00049"
+        model.changePage(forward: true)
+        try await settle { !model.loading }
+        try await Task.sleep(for: .milliseconds(950))
+        output["passivePage"] = model.selected?.unread == true
         return output
     }
 
