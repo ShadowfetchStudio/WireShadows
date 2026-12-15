@@ -2,6 +2,8 @@
 
 The bridge is off by default. Enable it in **Settings → Advanced → Agents & Bridge**. It binds IPv4 loopback at `http://127.0.0.1:18765` unless you choose a different port. Authenticate with `Authorization: Bearer <token>` or `X-Agent-Token`. The token is stored in `~/Library/Application Support/WireShadows/bridge.token`. It grants read and write access. Keep it private.
 
+Since 1.6.0 every request, including `GET /health`, must use a loopback `Host` header: `127.0.0.1`, `localhost` or `[::1]`, with no port or the listening port. Any other name returns `403 forbidden`. This stops a web page that rebinds its own DNS name to 127.0.0.1 from reaching the bridge.
+
 Read authenticated `GET /v1/capabilities` before using optional workflows. It accepts no query parameters. `/health` remains the only public endpoint, for liveness. A capability read has no journal/consumer side effects and exposes no token, filesystem path, source credential or private draft.
 
 ## Version and feature negotiation

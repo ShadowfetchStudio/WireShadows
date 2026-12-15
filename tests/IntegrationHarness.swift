@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SQLite3
 
 @main struct IntegrationHarness {
     static func main() async throws {
@@ -28,6 +29,43 @@ import Security
                 retried = (try? String(contentsOf: url, encoding: .utf8)) == "complete"
             }
             try output(["failed": failed, "leftover": leftover, "retried": retried])
+            return
+        }
+        if args[1] == "freshness-batch" {
+            // Force a failing row and a failing COMMIT on the long-lived seen connection.
+            let url = URL(fileURLWithPath: args[2])
+            let store = FreshnessStore(path: url) { sqlite3_exec($0, "PRAGMA foreign_keys=ON", nil, nil, nil) }
+            let lazy = !FileManager.default.fileExists(atPath: url.path)
+            _ = store.hasSeen("open")  // The connection and schema are created on first use.
+            var side: OpaquePointer?
+            guard sqlite3_open(url.path, &side) == SQLITE_OK, let side else { throw CocoaError(.fileReadUnknown) }
+            defer { sqlite3_close(side) }
+            sqlite3_busy_timeout(side, 2000)
+            guard sqlite3_exec(side, """
+                CREATE TABLE parent(id TEXT PRIMARY KEY);
+                CREATE TABLE child(ref TEXT REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);
+                CREATE TRIGGER seen_abort BEFORE INSERT ON seen WHEN NEW.id='abort' BEGIN SELECT RAISE(ABORT,'forced'); END;
+                CREATE TRIGGER seen_dangling AFTER INSERT ON seen WHEN NEW.id='dangling' BEGIN INSERT INTO child VALUES('missing'); END;
+                """, nil, nil, nil) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+            func stored(_ id: String) -> Bool {
+                var stmt: OpaquePointer?
+                defer { sqlite3_finalize(stmt) }
+                sqlite3_prepare_v2(side, "SELECT 1 FROM seen WHERE id=?", -1, &stmt, nil)
+                sqlite3_bind_text(stmt, 1, id, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+                return sqlite3_step(stmt) == SQLITE_ROW
+            }
+            let stepOK = store.markBatch([("first", "https://example.org/1", "One", "world"),
+                                          ("abort", "https://example.org/2", "Two", "world")])
+            let stepOpen = store.isInTransaction
+            let commitOK = store.markBatch([("second", "https://example.org/3", "Three", "world"),
+                                            ("dangling", "https://example.org/4", "Four", "world")])
+            let commitOpen = store.isInTransaction
+            store.mark(id: "later", url: "https://example.org/5", title: "Five", desk: "world")
+            let goodOK = store.markBatch([("good", "https://example.org/6", "Six", "world")])
+            try output(["step_ok": stepOK, "step_open": stepOpen, "partial_stored": stored("first"),
+                        "commit_ok": commitOK, "commit_open": commitOpen, "commit_stored": stored("second"),
+                        "later_visible": stored("later"), "good_ok": goodOK, "good_visible": stored("good"),
+                        "open_at_end": store.isInTransaction, "opened_lazily": lazy])
             return
         }
         if args[1] == "public-hosts" {

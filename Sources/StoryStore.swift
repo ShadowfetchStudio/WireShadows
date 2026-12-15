@@ -114,7 +114,8 @@ final class StoryStore: @unchecked Sendable {
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw Failure.database }
         defer { sqlite3_finalize(stmt) }
         for (i, value) in values.enumerated() {
-            sqlite3_bind_text(stmt, Int32(i+1), value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            // Bind the full UTF-8 length: an embedded NUL must not truncate an ID or query.
+            sqlite3_bind_text(stmt, Int32(i+1), value, Int32(value.utf8.count), unsafeBitCast(-1, to: sqlite3_destructor_type.self))
         }
         var rows: [[String]] = []
         while true {

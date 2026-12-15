@@ -4,24 +4,42 @@ import CryptoKit
 
 final class FreshnessStore: @unchecked Sendable {
     private let lock = NSLock()
-    private var db: OpaquePointer?
+    private let path: URL
+    private let configure: ((OpaquePointer) -> Void)?
+    private var handle: OpaquePointer?
+    private var attempted = false
     let health: SourceHealth
 
-    init(path: URL) {
-        health = SourceHealth(path: path.deletingLastPathComponent().appendingPathComponent("source-health.sqlite"))
-        do { try AppPaths.prepareDatabase(path) } catch { return }
-        if sqlite3_open(path.path, &db) != SQLITE_OK {
-            if let handle = db { sqlite3_close(handle) }
-            db = nil
-            return
+    /// The connection opens on first use, under the lock, so creating the
+    /// store on the main actor never performs file or database I/O.
+    private var db: OpaquePointer? {
+        if !attempted {
+            attempted = true
+            handle = Self.open(path, configure: configure)
         }
-        sqlite3_busy_timeout(db, 5000)
-        sqlite3_exec(db, "PRAGMA trusted_schema=OFF;", nil, nil, nil)
-        sqlite3_exec(db, "PRAGMA journal_mode=WAL;", nil, nil, nil)
-        sqlite3_exec(db, "PRAGMA synchronous=NORMAL;", nil, nil, nil)
-        sqlite3_exec(
-            db,
-            """
+        return handle
+    }
+
+    init(path: URL, configure: ((OpaquePointer) -> Void)? = nil) {
+        self.path = path
+        self.configure = configure
+        health = SourceHealth(path: path.deletingLastPathComponent().appendingPathComponent("source-health.sqlite"))
+    }
+
+    private static func open(_ path: URL, configure: ((OpaquePointer) -> Void)?) -> OpaquePointer? {
+        do { try AppPaths.prepareDatabase(path) } catch { return nil }
+        var handle: OpaquePointer?
+        guard sqlite3_open(path.path, &handle) == SQLITE_OK, let opened = handle else {
+            if let handle { sqlite3_close(handle) }
+            return nil
+        }
+        sqlite3_busy_timeout(opened, 5000)
+        // A connection whose schema could not be created is useless and would
+        // fail every later write silently. Close it and run without the cache.
+        let schema = """
+            PRAGMA trusted_schema=OFF;
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
             CREATE TABLE IF NOT EXISTS seen (
                 id TEXT PRIMARY KEY,
                 url TEXT,
@@ -42,15 +60,31 @@ final class FreshnessStore: @unchecked Sendable {
                 last_modified TEXT,
                 updated_at REAL
             );
-            """,
-            nil,
-            nil,
-            nil
-        )
+            """
+        guard sqlite3_exec(opened, schema, nil, nil, nil) == SQLITE_OK else {
+            sqlite3_close(opened)
+            return nil
+        }
+        configure?(opened)
+        return opened
+    }
+
+    /// True while the long-lived connection holds an open transaction. Every
+    /// public method must leave this false, or later writes are silently lost.
+    var isInTransaction: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let db else { return false }
+        return sqlite3_get_autocommit(db) == 0
+    }
+
+    /// End a transaction that failed. Never leave the connection inside one.
+    private func abandonTransaction() {
+        guard let db else { return }
+        if sqlite3_get_autocommit(db) == 0 { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) }
     }
 
     deinit {
-        if db != nil { sqlite3_close(db) }
+        if let handle { sqlite3_close(handle) }
     }
 
     func hasSeen(_ id: String) -> Bool {
@@ -81,13 +115,15 @@ final class FreshnessStore: @unchecked Sendable {
         )
     }
 
-    func markBatch(_ items: [(id: String, url: String, title: String, desk: String)]) {
-        guard !items.isEmpty else { return }
+    /// Record a batch atomically. Returns false, with nothing from the batch
+    /// stored and no transaction left open, if any row or the commit fails.
+    @discardableResult
+    func markBatch(_ items: [(id: String, url: String, title: String, desk: String)]) -> Bool {
+        guard !items.isEmpty else { return true }
         lock.lock()
         defer { lock.unlock() }
-        guard db != nil, exec("BEGIN IMMEDIATE") else { return }
+        guard db != nil, exec("BEGIN IMMEDIATE") else { return false }
         var stmt: OpaquePointer?
-        defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(
             db,
             "INSERT OR REPLACE INTO seen(id, url, title, desk, seen_at) VALUES (?,?,?,?,?)",
@@ -95,8 +131,8 @@ final class FreshnessStore: @unchecked Sendable {
             &stmt,
             nil
         ) == SQLITE_OK else {
-            _ = exec("ROLLBACK")
-            return
+            abandonTransaction()
+            return false
         }
         let now = Date().timeIntervalSince1970
         for item in items {
@@ -107,9 +143,20 @@ final class FreshnessStore: @unchecked Sendable {
             bind(stmt, 3, item.title)
             bind(stmt, 4, item.desk)
             sqlite3_bind_double(stmt, 5, now)
-            _ = sqlite3_step(stmt)
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                sqlite3_finalize(stmt)
+                abandonTransaction()
+                return false
+            }
         }
-        _ = exec("COMMIT")
+        sqlite3_finalize(stmt)
+        guard exec("COMMIT") else {
+            // A failed COMMIT (for example SQLITE_BUSY or a deferred constraint)
+            // leaves the transaction open on this long-lived connection.
+            abandonTransaction()
+            return false
+        }
+        return true
     }
 
     func pruneSeen(olderThanDays days: Double = 30) {
@@ -196,9 +243,7 @@ final class FreshnessStore: @unchecked Sendable {
         } else {
             bodySaved = exec("DELETE FROM feed_documents WHERE url=?") { self.bind($0, 1, url) }
         }
-        if markerSaved && bodySaved {
-            if !exec("COMMIT") { exec("ROLLBACK") }
-        } else { exec("ROLLBACK") }
+        if !(markerSaved && bodySaved && exec("COMMIT")) { abandonTransaction() }
     }
 
     func isWithinLookback(_ published: Date?, hours: Double) -> Bool {
@@ -256,7 +301,8 @@ final class FreshnessStore: @unchecked Sendable {
     }
 
     private func bind(_ stmt: OpaquePointer?, _ idx: Int32, _ value: String) {
-        sqlite3_bind_text(stmt, idx, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+        // Bind the full UTF-8 length so an embedded NUL cannot truncate the value.
+        sqlite3_bind_text(stmt, idx, value, Int32(value.utf8.count), unsafeBitCast(-1, to: sqlite3_destructor_type.self))
     }
 
     @discardableResult private func exec(_ sql: String, bind: ((OpaquePointer?) -> Void)? = nil) -> Bool {

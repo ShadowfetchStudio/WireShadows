@@ -154,7 +154,7 @@ final class AgentBridge: @unchecked Sendable {
         let queryItems = components?.queryItems ?? []
 
         var headers: [String: String] = [:]
-        let singleValuedHeaders: Set<String> = ["content-length", "authorization", "transfer-encoding"]
+        let singleValuedHeaders: Set<String> = ["content-length", "authorization", "transfer-encoding", "host"]
         for line in lines.dropFirst() {
             if let idx = line.firstIndex(of: ":") {
                 let key = String(line[..<idx]).trimmingCharacters(in: .whitespaces).lowercased()
@@ -164,6 +164,12 @@ final class AgentBridge: @unchecked Sendable {
                 }
                 headers[key] = value
             }
+        }
+
+        // DNS rebinding: a web page that resolves its own name to 127.0.0.1 still
+        // sends its own Host. Only loopback names reach any route, /health included.
+        if let host = headers["host"], !Self.isLoopbackHost(host, port: port) {
+            writeResponse(client, status: 403, body: json(403, ["error": "host not allowed; use 127.0.0.1"]).1); return
         }
 
         let authHeader = headers["authorization"] ?? ""
@@ -434,6 +440,27 @@ final class AgentBridge: @unchecked Sendable {
             if let total { job["total_articles"] = total }
             if let error { job["error"] = error }
         }
+    }
+
+    /// Accept only loopback names, with no port or the listening port.
+    static func isLoopbackHost(_ raw: String, port: UInt16) -> Bool {
+        let value = raw.lowercased()
+        let name: Substring, suffix: Substring
+        if value.hasPrefix("[") {
+            guard let close = value.firstIndex(of: "]") else { return false }
+            name = value[...close]
+            suffix = value[value.index(after: close)...]
+        } else if let colon = value.firstIndex(of: ":") {
+            name = value[..<colon]
+            suffix = value[colon...]
+        } else {
+            name = value[...]
+            suffix = ""
+        }
+        guard ["127.0.0.1", "localhost", "[::1]"].contains(String(name)) else { return false }
+        if suffix.isEmpty { return true }
+        guard suffix.first == ":", let number = UInt16(suffix.dropFirst()), suffix.count <= 6 else { return false }
+        return number == port
     }
 
     static func constantTimeEqual(_ a: String, _ b: String) -> Bool {

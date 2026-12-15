@@ -86,14 +86,14 @@ enum LibraryModel {
 extension StoryStore {
     func library(_ query: [String: String] = [:]) throws -> [String: Any] {
         let request = try LibraryModel.query(query)
-        return try withDB { db in
+        return try withDB(readOnly: true) { db in
             let rows = try run(db, request.sql, request.values)
             return ["stories": try rows.prefix(request.limit).map { LibraryModel.decorate(try decode($0[0]), try decode($0[1])) },
                     "limit": request.limit, "offset": request.offset, "next_offset": rows.count > request.limit ? request.offset + request.limit : NSNull()]
         }
     }
     func editorial(_ id: String) throws -> [String: Any]? {
-        try withDB { db in
+        try withDB(readOnly: true) { db in
             guard let row = try run(db, "SELECT payload,id FROM stories WHERE id=COALESCE((SELECT id FROM stories WHERE id=?),(SELECT story_id FROM identity_aliases WHERE alias=?))", [id,id]).first else { return nil }
             let state = try run(db, "SELECT payload FROM editorial WHERE story_id=?", [row[1]]).first.map { try decode($0[0]) } ?? [:]
             return LibraryModel.decorate(try decode(row[0]), state)
