@@ -53,7 +53,10 @@ struct WireShadowsApp: App {
                 }.keyboardShortcut("n", modifiers: .command)
             }
             SidebarCommands()
+            ToolbarCommands()
+            InspectorCommands()
             ReaderCommands()
+            TextSizeCommands()
             CommandGroup(replacing: .help) {
                 Button("WireShadows Help") {
                     openWindow(id: "guide")
@@ -132,21 +135,40 @@ private struct ReaderCommands: Commands {
             Button("Refresh") { Task { await reader?.engine.fetchFresh() } }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(reader == nil || reader?.engine.working == true)
-            Button("Search Library") { reader?.navigate(.search) }
+            Button("Search Stories") {
+                reader?.navigate(.search)
+                reader?.searchPresented = true
+            }
                 .keyboardShortcut("f", modifiers: .command).disabled(reader == nil)
+            Divider()
             Button("Today") { reader?.navigate(.today) }
                 .keyboardShortcut("1", modifiers: .command).disabled(reader == nil)
             Button("Following") { reader?.navigate(.following) }
                 .keyboardShortcut("2", modifiers: .command).disabled(reader == nil)
             Button("Saved") { reader?.navigate(.saved) }
                 .keyboardShortcut("3", modifiers: .command).disabled(reader == nil)
+            Button("Search") { reader?.navigate(.search) }
+                .keyboardShortcut("4", modifiers: .command).disabled(reader == nil)
+            let desks = Desk.allCases.filter { $0 != .breaking && SettingsStore.shared.enabledDesks.contains($0) }
+            ForEach(Array(desks.prefix(5).enumerated()), id: \.element) { index, desk in
+                Button(desk.title) { reader?.navigate(.desk(desk)) }
+                    .keyboardShortcut(KeyEquivalent(Character(String(index + 5))), modifiers: .command)
+                    .disabled(reader == nil)
+            }
+            Divider()
+            // J and K work in the reader window; they are not menu key equivalents
+            // so they never steal letters from a text field.
+            Button("Next Story (J)") { reader?.selectAdjacent(forward: true) }
+                .disabled(reader?.items.isEmpty != false)
+            Button("Previous Story (K)") { reader?.selectAdjacent(forward: false) }
+                .disabled(reader?.items.isEmpty != false)
             Divider()
             let item = reader?.selected
             Button("Open Original") { if let item { reader?.engine.openStory(item.article) } }
                 .keyboardShortcut("o", modifiers: .command).disabled(item?.link == nil)
             Button(item?.saved == true ? "Remove from Saved" : "Save Story") {
                 if let item { reader?.bookmark(item) }
-            }.keyboardShortcut("b", modifiers: .command).disabled(item == nil || reader?.writing == true)
+            }.keyboardShortcut("s", modifiers: .command).disabled(item == nil || reader?.writing == true)
             Button(item?.unread == false ? "Mark Unread" : "Mark Read") {
                 if let item { reader?.change(item, .read(item.unread)) }
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
@@ -168,6 +190,27 @@ private struct ReaderCommands: Commands {
                 HandoffCommands(reader: reader, engine: reader.engine, item: item)
             }
             Button("Reveal Exports") { reader?.engine.revealExports() }.disabled(reader == nil)
+        }
+    }
+}
+
+/// View → Bigger Text / Smaller Text / Actual Size for the story reader.
+private struct TextSizeCommands: Commands {
+    @ObservedObject private var settings = SettingsStore.shared
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Divider()
+            Button("Bigger Text") { settings.adjustReaderSize(by: 1) }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(settings.readerSize >= SettingsStore.readerSizes.upperBound)
+            Button("Smaller Text") { settings.adjustReaderSize(by: -1) }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(settings.readerSize <= SettingsStore.readerSizes.lowerBound)
+            Button("Actual Size") { settings.adjustReaderSize(by: nil) }
+                .keyboardShortcut("0", modifiers: .command)
+                .disabled(settings.readerSize == SettingsStore.defaultReaderSize)
+            Divider()
         }
     }
 }

@@ -66,6 +66,8 @@ final class NewsEngine: ObservableObject {
     @Published private(set) var menuHeadlines: [MenuHeadline] = []
     private var headlineTask: Task<Void, Never>?
     @Published var isFetching = false
+    /// Desks checked so far during a refresh, for a determinate progress bar.
+    @Published private(set) var fetchProgress: FetchProgress?
     @Published var status = "Ready to refresh."
     @Published var report: FetchReport?
     @Published var coverageState = "unknown"
@@ -146,7 +148,9 @@ final class NewsEngine: ObservableObject {
     @Published private(set) var bridgeToken = ""
     @Published private(set) var bridgeCredentialError = ""
 
-    func start() {
+    /// - Parameter refreshNow: a brand-new library checks its sources at once,
+    ///   so the first launch ends on a populated feed instead of an empty list.
+    func start(refreshNow: Bool = false) {
         guard !started else { return }
         guard !AppPaths.recoveryIncomplete(in: AppPaths.support) else {
             status = "This recovery folder is incomplete. Restore into a new folder before opening it."
@@ -178,6 +182,7 @@ final class NewsEngine: ObservableObject {
             refreshHeadlines()
             applyBridgeSettings()
             configureAutomaticRefresh()
+            if refreshNow { Task { await self.fetchFresh() } }
             if settings.agentsEnabled { await refreshAgents() }
         }
     }
@@ -359,6 +364,8 @@ final class NewsEngine: ObservableObject {
         )
 
         var results: [DeskResult] = []
+        fetchProgress = FetchProgress(done: 0, total: Desk.allCases.filter { !(sources[$0] ?? []).isEmpty }.count)
+        defer { fetchProgress = nil }
         await withTaskGroup(of: DeskResult.self) { group in
             for desk in Desk.allCases {
                 guard let active = sources[desk], !active.isEmpty else { continue }
@@ -381,6 +388,7 @@ final class NewsEngine: ObservableObject {
             }
             for await result in group {
                 results.append(result)
+                fetchProgress?.done += 1
             }
         }
 
@@ -687,4 +695,10 @@ final class NewsEngine: ObservableObject {
         skillInstallMessage = summary
         status = summary
     }
+}
+
+struct FetchProgress: Equatable, Sendable {
+    var done: Int
+    var total: Int
+    var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
 }

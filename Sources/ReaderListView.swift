@@ -29,7 +29,6 @@ struct ReaderListView: View {
     @ObservedObject var reader: ReaderModel
     @ObservedObject var engine: NewsEngine
     @ObservedObject private var settings = SettingsStore.shared
-    @FocusState private var searchFocused: Bool
     @State private var showFilters = false
     @State private var showStatus = false
     @State private var marking: [ReaderItem] = []
@@ -80,9 +79,6 @@ struct ReaderListView: View {
             footer
         }
         .background(Color(nsColor: .controlBackgroundColor))
-        .onChange(of: reader.focusSearch) {
-            Task { @MainActor in await Task.yield(); searchFocused = true }
-        }
         .onChange(of: reader.filters.currentOnly) {
             if !reader.current && reader.filters.changesOnly { reader.filters.changesOnly = false }
         }
@@ -104,7 +100,7 @@ struct ReaderListView: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .center, spacing: 9) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(reader.section.title).font(.system(size: 23, weight: .bold))
+                    Text(reader.section.title).font(.title2.bold())
                         .lineLimit(1).minimumScaleFactor(0.85).accessibilityAddTraits(.isHeader)
                     Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -121,27 +117,6 @@ struct ReaderListView: View {
                 .popover(isPresented: $showFilters) { filters }
             }
             if reader.section == .search {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Headlines, excerpts, sources or tags", text: $reader.filters.text)
-                        .textFieldStyle(.plain).focused($searchFocused)
-                        .onChange(of: reader.filters.text) {
-                            if reader.filters.text.unicodeScalars.count > 300 {
-                                reader.filters.text = LibraryModel.clipped(reader.filters.text, 300)
-                            }
-                        }
-                        .onExitCommand {
-                            if reader.filters.text.isEmpty { searchFocused = false }
-                            else { reader.filters.text = "" }
-                        }
-                    if !reader.filters.text.isEmpty {
-                        Button { reader.filters.text = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.vertical, 7).padding(.horizontal, 9)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(searchFocused ? Color.accentColor : .clear, lineWidth: 2))
                 Picker("Search scope", selection: $reader.filters.currentOnly) {
                     Text("All Retained").tag(false)
                     Text("Current Feed").tag(true)
@@ -181,7 +156,8 @@ struct ReaderListView: View {
     private func filterToggle(_ label: String, _ symbol: String, _ value: Binding<Bool>) -> some View {
         Toggle(isOn: value) {
             HStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: symbol == "circle.fill" ? 7 : 11, weight: .medium))
+                Image(systemName: symbol).imageScale(symbol == "circle.fill" ? .small : .medium)
+                    .font(symbol == "circle.fill" ? .caption2 : .caption).accessibilityHidden(true)
                 Text(label)
             }
         }.toggleStyle(.button).controlSize(.small)
@@ -274,7 +250,17 @@ struct ReaderListView: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if reader.loading || engine.isRestoring || (reader.current && engine.isFetching) {
+        if reader.current && engine.isFetching, let progress = engine.fetchProgress {
+            VStack(spacing: 12) {
+                ProgressView(value: progress.fraction) {
+                    Text(engine.lastChecked == nil ? "Getting your first stories…" : "Checking sources…")
+                } currentValueLabel: {
+                    Text("\(progress.done) of \(ReaderText.quantity(progress.total, "desk"))").monospacedDigit()
+                }
+                .frame(maxWidth: 260)
+                Text("Stories appear as soon as the check finishes.").font(.callout).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).padding()
+        } else if reader.loading || engine.isRestoring || (reader.current && engine.isFetching) {
             VStack(spacing: 12) {
                 ProgressView().controlSize(.small)
                 Text(engine.isFetching ? "Checking sources…" : "Opening the library…")
@@ -314,7 +300,7 @@ struct ReaderListView: View {
     private var emptyExplanation: String {
         switch reader.section {
         case .following: "Follow a story to track new revisions in one place."
-        case .saved: "Use the bookmark button or ⌘B to save a story for later."
+        case .saved: "Use the bookmark button or ⌘S to save a story for later."
         default: "Refresh a desk to start your local research history."
         }
     }
@@ -396,7 +382,7 @@ private struct ReaderRow: View {
                         .accessibilityLabel(item.time.formatted(date: .abbreviated, time: .shortened))
                 }.font(.caption).foregroundStyle(.secondary)
                 Text(verbatim: item.article.title)
-                    .font(.system(size: 15, weight: item.unread ? .semibold : .regular))
+                    .font(.body.weight(item.unread ? .semibold : .regular))
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 if !item.article.summary.isEmpty && item.article.summary != item.article.title {
                     Text(verbatim: item.article.summary).font(.callout).lineLimit(2)

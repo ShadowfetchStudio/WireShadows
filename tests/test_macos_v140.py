@@ -44,8 +44,9 @@ def test_macos_v140_workflow_and_tabbed_settings():
     assert "if reader.items.isEmpty" in listing
     assert "if engine.working || reader.loading" in listing
     assert "var working: Bool { isFetching || isRestoring || snapshotBusy }" in (ROOT / "Sources/Engine.swift").read_text()
-    assert '@FocusState private var searchFocused: Bool' in listing
-    assert '.focused($searchFocused)' in listing
+    # 1.6.0: search lives in the window toolbar and ⌘F presents it.
+    assert ".searchable(" in content and "placement: .toolbar" in content
+    assert "isPresented: $reader.searchPresented" in content
     reader = (ROOT / "Sources/ReaderModel.swift").read_text()
     assert "try journal.readerPage(query)" in reader
     assert "self.request == token" in reader

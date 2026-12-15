@@ -38,13 +38,14 @@ final class LaunchSession: ObservableObject {
         do {
             let id = try coordinator.startFresh()
             SettingsStore.shared.beginProfile(libraryID: id)
-            open()
+            // Start Reading with automatic refresh on means "fetch now".
+            open(refreshNow: SettingsStore.shared.autoRefresh)
         } catch { self.error = error.localizedDescription }
     }
 
-    private func open() {
+    private func open(refreshNow: Bool = false) {
         reader = ReaderModel(engine: NewsEngine.shared)
-        engine?.start()
+        engine?.start(refreshNow: refreshNow)
     }
 
     func choose() {
@@ -149,7 +150,7 @@ struct LaunchView: View {
         VStack(spacing: 16) {
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable().interpolation(.high).frame(width: 104, height: 104).accessibilityHidden(true)
-            Text("WireShadows").font(.system(size: 37, weight: .bold, design: .serif))
+            Text("WireShadows").font(.largeTitle.bold()).fontDesign(.serif)
             Text("Read the latest reports, follow revisions and keep your research on this Mac.")
                 .font(.title3).multilineTextAlignment(.center).frame(maxWidth: 400)
             if session.legacyFound {
@@ -163,9 +164,9 @@ struct LaunchView: View {
                     Button("Choose Desks…") { customize = true }
                 }
                 Divider()
-                Toggle("Refresh every \(settings.refreshMinutes) minutes while open", isOn: $settings.autoRefresh)
+                Toggle("Get stories now and every \(settings.refreshMinutes) minutes while open", isOn: $settings.autoRefresh)
                     .toggleStyle(.switch).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Refresh contacts publishers and data providers directly. No account or key is needed. Agent connections start off.")
+                Text("WireShadows contacts publishers directly. No account or key is needed. Turn this off to start offline and refresh with ⌘R when you’re ready. Agent connections start off.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(18).frame(maxWidth: 450, alignment: .leading).anbCard()

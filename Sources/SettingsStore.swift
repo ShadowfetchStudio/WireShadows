@@ -130,6 +130,18 @@ final class SettingsStore: ObservableObject {
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
 
+    static let readerSizes = 13...24
+    static let defaultReaderSize = 17
+
+    /// ⌘+ / ⌘− / ⌘0. Persisted at once so the size survives a crash.
+    func adjustReaderSize(by step: Int?) {
+        let next = step.map { readerSize + $0 } ?? Self.defaultReaderSize
+        let clamped = min(Self.readerSizes.upperBound, max(Self.readerSizes.lowerBound, next))
+        guard clamped != readerSize else { return }
+        readerSize = clamped
+        defaults.set(readerSize, forKey: "readerSize")
+    }
+
     init(defaults: UserDefaults = UserDefaults(suiteName: AppPaths.bundleId) ?? .standard,
          values: [String: Any]? = nil, libraryID: UUID? = nil) {
         self.defaults = defaults
@@ -170,7 +182,7 @@ final class SettingsStore: ObservableObject {
         if let raw = saved["enabledDesks"] as? [String] {
             enabledDesks = Set(raw.compactMap(Desk.init(rawValue:)))
         } else {
-            enabledDesks = Set(Desk.allCases)
+            enabledDesks = Desk.starter
         }
     }
 

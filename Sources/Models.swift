@@ -46,6 +46,10 @@ enum Desk: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var id: String { rawValue }
 
+    /// Desks a fresh library starts with: general news that needs no city,
+    /// ticker list or prediction market. The others are one click away in Settings.
+    static let starter: Set<Desk> = Set(allCases).subtracting([.markets, .polymarket, .weather])
+
     var title: String {
         switch self {
         case .breaking: return "Breaking"

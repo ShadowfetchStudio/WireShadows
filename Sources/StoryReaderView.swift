@@ -28,6 +28,7 @@ struct StoryReaderView: View {
             .pickerStyle(.segmented).labelsHidden()
             .frame(maxWidth: 410).padding(.horizontal, 24).padding(.vertical, 15)
             Divider()
+            if tab != .article { attribution; Divider() }
             GeometryReader { viewport in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 21) {
@@ -37,7 +38,8 @@ struct StoryReaderView: View {
                         case .history: history
                         }
                     }
-                    .frame(maxWidth: tab == .compare ? 920 : 680, alignment: .leading)
+                    // About 70 characters per line at any reader text size.
+                    .frame(maxWidth: tab == .compare ? 920 : CGFloat(settings.readerSize) * 40, alignment: .leading)
                     .padding(.horizontal, 30).padding(.vertical, 27)
                     .frame(maxWidth: .infinity, alignment: .top)
                 }.id(tab)
@@ -140,6 +142,26 @@ struct StoryReaderView: View {
         }
     }
 
+    /// Keeps the publisher and a way to the original visible on every tab.
+    private var attribution: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "newspaper").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(verbatim: item.article.source).font(.callout.weight(.medium)).lineLimit(1)
+            if !item.article.host.isEmpty {
+                Text(verbatim: item.article.host).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button { reader.engine.openStory(item.article) } label: {
+                Label("Open Original", systemImage: "arrow.up.right")
+            }
+            .controlSize(.small).disabled(item.link == nil)
+            .help("Open the publisher’s page in your browser")
+        }
+        .padding(.horizontal, 24).padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Source: \(item.article.source)")
+    }
+
     private var actionBar: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 9) { actionButtons }
@@ -154,13 +176,18 @@ struct StoryReaderView: View {
             .help("Open the publisher’s page in your browser")
         Button { reader.bookmark(item) } label: {
             Label(item.saved ? "Saved" : "Save", systemImage: item.saved ? "bookmark.fill" : "bookmark")
-        }.disabled(reader.writing).help(item.saved ? "Remove from Saved" : "Save for later")
+        }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘S)" : "Save for later (⌘S)")
         Button { reader.change(item, .follow(!item.following)) } label: {
             Label(item.following ? "Following" : "Follow", systemImage: item.following ? "star.fill" : "star")
-        }.disabled(reader.writing).help(item.following ? "Stop following" : "Follow new revisions")
+        }.disabled(reader.writing).help(item.following ? "Stop following (⇧⌘L)" : "Follow new revisions (⇧⌘L)")
         Button { reader.change(item, .read(item.unread)) } label: {
             Label(item.unread ? "Mark Read" : "Mark Unread", systemImage: item.unread ? "envelope.open" : "envelope.badge")
-        }.disabled(reader.writing).help(item.unread ? "Mark read" : "Mark unread")
+        }.disabled(reader.writing).help(item.unread ? "Mark read (⇧⌘U)" : "Mark unread (⇧⌘U)")
+        if let link = item.link {
+            ShareLink(item: link, subject: Text(verbatim: item.article.title), message: Text(verbatim: item.article.source)) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }.help("Share the publisher link")
+        }
     }
 
     private var evidence: some View {
@@ -264,7 +291,7 @@ private struct ReportDetail: View {
             if let location = report.location, !location.isEmpty {
                 Label(location, systemImage: "mappin.and.ellipse").font(.callout).foregroundStyle(.secondary)
             }
-            Text(verbatim: report.title).font(.system(size: 19, weight: .semibold, design: .serif))
+            Text(verbatim: report.title).font(.title3.weight(.semibold)).fontDesign(.serif)
             if let date = report.published {
                 Text("Published \(date.formatted(date: .abbreviated, time: .shortened))")
                     .font(.callout).foregroundStyle(.secondary)

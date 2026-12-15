@@ -6,6 +6,9 @@ struct ContentView: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject var reader: ReaderModel
     @State private var columns: NavigationSplitViewVisibility = .all
+    @SceneStorage("readerSection") private var sectionKey = ReaderSection.today.storageKey
+    @SceneStorage("showInspector") private var showInspector = false
+    @State private var readerRegion = RegionBox()
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -26,11 +29,32 @@ struct ContentView: View {
             }
             .frame(minWidth: 370, maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .textBackgroundColor))
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { readerRegion.rect = proxy.frame(in: .global) }
+                    .onChange(of: proxy.frame(in: .global)) { _, rect in readerRegion.rect = rect }
+            })
+            .inspector(isPresented: $showInspector) {
+                StoryInspector(reader: reader, item: reader.selected)
+            }
         }
-        .navigationTitle("WireShadows")
+        .navigationTitle(reader.section.title)
+        .navigationSubtitle(windowSubtitle)
+        .searchable(text: Binding(get: { reader.filters.text }, set: { reader.search($0) }),
+                    isPresented: $reader.searchPresented, placement: .toolbar,
+                    prompt: Text("Search stories"))
         .focusedSceneObject(reader)
         .toolbar { toolbar }
-        .onAppear { reader.reload() }
+        .background(ReaderKeyMonitor(reader: reader) { [readerRegion] in readerRegion.rect })
+        .onAppear {
+            if let saved = ReaderSection(storageKey: sectionKey), saved != reader.section,
+               saved.desk.map(settings.enabledDesks.contains) ?? true, saved != .search {
+                reader.navigate(saved)
+            } else {
+                reader.reload()
+            }
+        }
+        .onChange(of: reader.section) { sectionKey = reader.section.storageKey }
         .onChange(of: engine.libraryRevision) { reader.reload() }
         .onChange(of: engine.isRestoring) { if !engine.isRestoring { reader.reload() } }
         .onChange(of: settings.enabledDesks) {
@@ -82,6 +106,12 @@ struct ContentView: View {
                 }
             }.padding(24).frame(width: 640, height: 460)
         }
+    }
+
+    private var windowSubtitle: String {
+        if engine.isFetching { return "Refreshing…" }
+        if let item = reader.selected { return item.article.source }
+        return ReaderText.quantity(reader.items.count, "story", "stories")
     }
 
     private var sidebar: some View {
@@ -153,13 +183,10 @@ struct ContentView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .automatic) {
+        ToolbarItem(placement: .navigation) {
             Button { Task { await engine.fetchFresh() } } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }.disabled(engine.working).help("Refresh all enabled desks (⌘R)")
-            Button { reader.navigate(.search) } label: {
-                Label("Search", systemImage: "magnifyingglass")
-            }.help("Search retained stories (⌘F)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             if let item = reader.selected {
@@ -168,7 +195,7 @@ struct ContentView: View {
                 }.disabled(reader.writing).help(item.unread ? "Mark read (⇧⌘U)" : "Mark unread (⇧⌘U)")
                 Button { reader.bookmark(item) } label: {
                     Label(item.saved ? "Unsave" : "Save", systemImage: item.saved ? "bookmark.fill" : "bookmark")
-                }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘B)" : "Save story (⌘B)")
+                }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘S)" : "Save story (⌘S)")
                 if let link = item.link {
                     ShareLink(item: link, subject: Text(verbatim: item.article.title),
                               message: Text(verbatim: item.article.source)).help("Share publisher link")
@@ -178,6 +205,9 @@ struct ContentView: View {
                 } label: { Label("Story Actions", systemImage: "ellipsis.circle") }
                 .help("Story and research actions")
             }
+            Button { showInspector.toggle() } label: {
+                Label("Inspector", systemImage: "info.circle")
+            }.help(showInspector ? "Hide the story inspector (⌃⌘I)" : "Show source details and health (⌃⌘I)")
         }
     }
 }
@@ -189,6 +219,10 @@ struct ReaderActions: View {
     var body: some View {
         Button("Open Original") { reader.engine.openStory(item.article) }.disabled(item.link == nil)
         Button("Copy Link") { reader.copyLink(item) }.disabled(item.link == nil)
+        if let link = item.link {
+            ShareLink(item: link, subject: Text(verbatim: item.article.title),
+                      message: Text(verbatim: item.article.source)) { Text("Share…") }
+        }
         Divider()
         Button(item.saved ? "Remove from Saved" : "Save Story") { reader.bookmark(item) }.disabled(reader.writing)
         Button(item.unread ? "Mark Read" : "Mark Unread") { reader.change(item, .read(item.unread)) }.disabled(reader.writing)
@@ -204,4 +238,9 @@ struct ReaderActions: View {
             .disabled(!item.safeLinks || item.article.tweet.isEmpty || item.article.tweetChars > 280)
         HandoffCommands(reader: reader, engine: reader.engine, item: item)
     }
+}
+
+/// Holds the reader column's frame without re-rendering the window on resize.
+final class RegionBox {
+    var rect: CGRect = .zero
 }

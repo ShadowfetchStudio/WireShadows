@@ -69,3 +69,26 @@ def test_bridge_story_id_with_embedded_nul_does_not_match(swift_harness, tmp_pat
         assert found.status_code == 200 and found.json()["story"]["id"] == story_id
         truncated = requests.get(base + "/v1/library/editorial", params={"id": story_id + "\x00x"}, headers=headers, timeout=5)
         assert truncated.status_code == 404
+
+
+def test_reader_keyboard_restoration_and_inspector_logic(swift_harness):
+    result = swift(swift_harness, "reader-ui-logic")
+    assert result["keys"] == {
+        "j": "next", "k": "previous", "space": "pageDown", "shift_space": "pageUp",
+        # Single letters never reach the reader while typing or in a sheet.
+        "typing_j": "nil", "sheet_j": "nil", "command_j": "nil",
+        # Full Keyboard Access: Space presses the focused button.
+        "button_space": "nil",
+        "command_equals": "biggerText", "field_editor_typing": True,
+    }
+    # 300-pt viewport, 30-pt overlap: 270, 540, 700 (end), then no move, then back up.
+    assert result["page_moved"] == [True, True, True, False, True]
+    assert result["page_offsets"] == [270.0, 540.0, 700.0, 700.0, 430.0]
+    assert result["sections_round_trip"] and result["unknown_section"]
+    assert result["health_title"] == "Paused after repeated failures" and result["health_failures"] == 3
+    assert result["health_missing"]
+    starter = sorted(["breaking", "politics", "world", "business", "tech", "ai", "science", "health",
+                      "entertainment", "sports", "hackerNews"])
+    assert result["starter_desks"] == starter and result["fresh_default_desks"] == starter
+    assert result["sizes"] == [18, 19, 20, 21, 22, 23, 24, 24, 24, 24, 17, 16, 15, 14, 13, 13, 13, 13]
+    assert result["persisted_size"] == 13

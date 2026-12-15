@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Security
 import SQLite3
@@ -66,6 +67,10 @@ import SQLite3
                         "commit_ok": commitOK, "commit_open": commitOpen, "commit_stored": stored("second"),
                         "later_visible": stored("later"), "good_ok": goodOK, "good_visible": stored("good"),
                         "open_at_end": store.isInTransaction, "opened_lazily": lazy])
+            return
+        }
+        if args[1] == "reader-ui-logic" {
+            try output(try await MainActor.run { try ReaderUILogic.run() })
             return
         }
         if args[1] == "public-hosts" {
@@ -493,5 +498,58 @@ import SQLite3
     static func output(_ value: Any) throws {
         FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]))
         FileHandle.standardOutput.write(Data("\n".utf8))
+    }
+}
+
+/// Pure reader logic behind the 1.6 keyboard, inspector and restoration work.
+@MainActor
+enum ReaderUILogic {
+    static func run() throws -> [String: Any] {
+        typealias K = ReaderKeys
+        let keys: [String: Any] = [
+            "j": "\(K.action(characters: "j", modifiers: [], typing: false, sheet: false).map { "\($0)" } ?? "nil")",
+            "k": "\(K.action(characters: "k", modifiers: [], typing: false, sheet: false).map { "\($0)" } ?? "nil")",
+            "space": "\(K.action(characters: " ", modifiers: [], typing: false, sheet: false).map { "\($0)" } ?? "nil")",
+            "shift_space": "\(K.action(characters: " ", modifiers: .shift, typing: false, sheet: false).map { "\($0)" } ?? "nil")",
+            "typing_j": "\(K.action(characters: "j", modifiers: [], typing: true, sheet: false).map { "\($0)" } ?? "nil")",
+            "sheet_j": "\(K.action(characters: "j", modifiers: [], typing: false, sheet: true).map { "\($0)" } ?? "nil")",
+            "command_j": "\(K.action(characters: "j", modifiers: .command, typing: false, sheet: false).map { "\($0)" } ?? "nil")",
+            "button_space": "\(K.action(characters: " ", modifiers: [], typing: false, sheet: false, buttonFocused: true).map { "\($0)" } ?? "nil")",
+            "command_equals": "\(K.action(characters: "=", modifiers: .command, typing: true, sheet: false).map { "\($0)" } ?? "nil")",
+            "field_editor_typing": K.isTyping(NSTextView()),
+        ]
+        // Page a flipped 1000-pt document in a 300-pt viewport.
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+        final class Flipped: NSView { override var isFlipped: Bool { true } }
+        scroll.documentView = Flipped(frame: NSRect(x: 0, y: 0, width: 200, height: 1000))
+        var offsets: [Double] = []
+        var moved: [Bool] = []
+        for up in [false, false, false, false, true] {
+            moved.append(K.page(scroll, up: up))
+            offsets.append(Double(scroll.contentView.bounds.origin.y))
+        }
+        let sections: [ReaderSection] = [.today, .following, .saved, .search] + Desk.allCases.map { .desk($0) }
+        let roundTrip = sections.allSatisfy { ReaderSection(storageKey: $0.storageKey) == $0 }
+        let health = SourceHealthSummary.find("The Dispatch", in: [
+            ["source": "Other", "last_state": "success"],
+            ["source": "the dispatch", "last_state": "unavailable", "circuit": "open", "failure_streak": 3,
+             "last_success": 1_700_000_000, "last_error": "http_503"]
+        ])
+        let defaults = UserDefaults(suiteName: "ai.shadowfetch.wireshadows.test.ui-logic")!
+        defaults.removePersistentDomain(forName: "ai.shadowfetch.wireshadows.test.ui-logic")
+        let settings = SettingsStore(defaults: defaults, values: [:])
+        var sizes: [Int] = []
+        for step in [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, nil, -1, -1, -1, -1, -1, -1, -1] as [Int?] {
+            settings.adjustReaderSize(by: step); sizes.append(settings.readerSize)
+        }
+        let persisted = defaults.integer(forKey: "readerSize")
+        defaults.removePersistentDomain(forName: "ai.shadowfetch.wireshadows.test.ui-logic")
+        return ["keys": keys, "page_moved": moved, "page_offsets": offsets, "sections_round_trip": roundTrip,
+                "unknown_section": ReaderSection(storageKey: "desk.unknown") == nil,
+                "health_title": health?.title ?? "", "health_failures": health?.failures ?? -1,
+                "health_missing": SourceHealthSummary.find("Nobody", in: [["source": "Somebody"]]) == nil,
+                "starter_desks": Desk.starter.map(\.rawValue).sorted(),
+                "fresh_default_desks": settings.enabledDesks.map(\.rawValue).sorted(),
+                "sizes": sizes, "persisted_size": persisted]
     }
 }

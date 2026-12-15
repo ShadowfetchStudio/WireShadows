@@ -56,6 +56,29 @@ enum ReaderSection: Hashable {
 
     var desk: Desk? { if case .desk(let value) = self { return value }; return nil }
     var current: Bool { self == .today || desk != nil }
+
+    /// A stable string for window restoration (`@SceneStorage`).
+    var storageKey: String {
+        switch self {
+        case .today: return "today"
+        case .following: return "following"
+        case .saved: return "saved"
+        case .search: return "search"
+        case .desk(let desk): return "desk." + desk.rawValue
+        }
+    }
+
+    init?(storageKey: String) {
+        switch storageKey {
+        case "today": self = .today
+        case "following": self = .following
+        case "saved": self = .saved
+        case "search": self = .search
+        default:
+            guard storageKey.hasPrefix("desk."), let desk = Desk(rawValue: String(storageKey.dropFirst(5))) else { return nil }
+            self = .desk(desk)
+        }
+    }
 }
 
 enum ReaderPanel: Identifiable {
@@ -152,6 +175,8 @@ final class ReaderModel: ObservableObject {
     @Published var problem = ""
     @Published var panel: ReaderPanel?
     @Published var focusSearch = 0
+    /// Drives the toolbar search field (⌘F).
+    @Published var searchPresented = false
     private var cursors: [ReaderCursor] = []
     private var remembered: [ReaderSection: String] = [:]
     private var anchor = Date()
@@ -172,7 +197,7 @@ final class ReaderModel: ObservableObject {
     init(engine: NewsEngine) { self.engine = engine }
 
     func navigate(_ value: ReaderSection) {
-        if value == .search { focusSearch &+= 1 }
+        if value == .search { focusSearch &+= 1; searchPresented = true }
         guard section != value else { return }
         if let selection { remembered[section] = selection }
         markTask?.cancel()
@@ -282,6 +307,30 @@ final class ReaderModel: ObservableObject {
                 self.problem = "Couldn’t load the library. Check Operations, then retry."
             }
         }
+    }
+
+    /// Search text from the toolbar. Typing anywhere opens Search, keeping the text.
+    func search(_ text: String) {
+        let clipped = text.unicodeScalars.count > 300 ? LibraryModel.clipped(text, 300) : text
+        if section != .search {
+            guard !clipped.isEmpty else { return }
+            navigate(.search)
+        }
+        if filters.text != clipped { filters.text = clipped }
+    }
+
+    /// J and K: move through the list. Returns false at either end.
+    @discardableResult
+    func selectAdjacent(forward: Bool) -> Bool {
+        guard !items.isEmpty else { return false }
+        guard let current = items.firstIndex(where: { $0.id == selection }) else {
+            select(items[forward ? 0 : items.count - 1].id)
+            return true
+        }
+        let target = forward ? current + 1 : current - 1
+        guard items.indices.contains(target) else { return false }
+        select(items[target].id)
+        return true
     }
 
     func select(_ id: String?) {
