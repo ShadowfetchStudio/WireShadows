@@ -103,6 +103,49 @@ def test_preferences_require_opt_in_and_exclude_secrets_and_paths(legacy):
                             markOnSelection=True, bridgePort=18081, weatherCity="Paris", marketSymbols="AAPL,MSFT")
 
 
+def test_backup_sheets_create_verified_archives_without_opening_legacy(legacy, swift_harness, tmp_path):
+    old, _, sid = legacy
+    target = tmp_path / "WireShadows"
+    archive = tmp_path / "first-run-copy"
+    config = tmp_path / "prefs.plist"
+    original = (old / "stories.sqlite").read_bytes()
+
+    def copy(action, path=archive):
+        return swift(swift_harness, "migration", target, ROOT / "tools/recovery/migrate.py", sys.executable,
+                     path, action, old, config)
+
+    assert "Quit" in copy("backup-running")["error"]
+    assert not archive.exists() and not target.exists()
+    assert "error" in copy("backup-application", old / "nested")
+    result = copy("backup-application")
+    assert result["kind"] == "application" and result["theme"] == "dark"
+    assert result["roots"] == ["snapshots"] and result["counts"]["stories"] == 1
+    assert not (archive / "exports/snapshots/bridge.token").exists()
+    assert "error" in copy("backup-application")
+    assert not target.exists()
+    application_recovery.verify(archive)
+    assert operation(swift_harness, target, archive)["kind"] == "application"
+    assert (old / "stories.sqlite").read_bytes() == original
+
+    live = tmp_path / "online"
+    with sqlite3.connect(target / "stories.sqlite") as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("INSERT INTO reader_story_state(story_id,read_at,read_revision) VALUES(?,100,1)", (sid,))
+        db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE reader_story_state SET read_at=200")
+        result = operation(swift_harness, target, live, "backup-research")
+        assert result["kind"] == "research" and result["counts"]["reader_story_state"] == 1
+        db.rollback()
+    recovery.verify(live)
+    with sqlite3.connect((live / "stories.sqlite").as_uri() + "?immutable=1", uri=True) as db:
+        assert db.execute("SELECT read_at FROM reader_story_state").fetchone() == (100,)
+    assert not (live / "bridge.token").exists()
+    assert "error" in operation(swift_harness, target, target / "nested", "backup-research")
+    assert "error" in operation(swift_harness, target, live, "backup-research")
+    recovery.verify(live)
+
+
 def test_mac_settings_roundtrip_large_feed_list_is_paused(legacy, swift_harness, tmp_path):
     home, _, _ = legacy
     disabled = hashlib.sha256(b"direct:rss:breaking:https://feeds.npr.org/1001/rss.xml").hexdigest()

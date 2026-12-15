@@ -24,6 +24,28 @@ struct RenderReader {
     }
 
     static func render() async throws {
+        if AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "new-profile",
+           !FileManager.default.fileExists(atPath: AppPaths.profile.path) {
+            let firstLaunch = LaunchSession()
+            firstLaunch.check()
+            guard firstLaunch.engine == nil, firstLaunch.legacyFound,
+                  let icon = NSImage(contentsOfFile: "Resources/AppIcon-1024.png") else { throw Failure.profile }
+            NSApp.applicationIconImage = icon
+            NSApp.appearance = NSAppearance(named: .aqua)
+            try await draw(LaunchView(session: firstLaunch), "welcome", 920, 620)
+            let preview: [String: Any] = [
+                "kind": "application", "version": 1, "bytes": 2600000, "roots": ["snapshots"],
+                "digest": "synthetic", "counts": ["stories": 12, "events": 13, "editorial": 3, "consumers": 1],
+                "values": ["enabledDesks": ["world", "tech", "science"], "autoRefresh": true,
+                           "refreshMinutes": 20, "readerSize": 17, "appearance": "dark"]
+            ]
+            let value = try JSONDecoder().decode(MigrationSummary.self, from: JSONSerialization.data(withJSONObject: preview))
+            firstLaunch.reviewVerified(AppPaths.legacyProfile, value)
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            try await draw(LaunchView(session: firstLaunch), "review", 920, 620)
+            guard !FileManager.default.fileExists(atPath: AppPaths.profile.path) else { throw Failure.profile }
+            return
+        }
         guard AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "synthetic",
               FileManager.default.fileExists(atPath: AppPaths.profile.appendingPathComponent("stories.sqlite").path)
         else { throw Failure.profile }
@@ -61,6 +83,8 @@ struct RenderReader {
         settings.appearance = .light
         try await draw(SourceManagerView(engine: engine), "sources", 800, 580)
         try await draw(FeedEditorView(store: engine.store, original: nil) { _ in }, "add-feed", 520, 540)
+        try await draw(BackupView(), "backup", 520, 420)
+        try await draw(BackupView { _, _ in }, "legacy", 520, 420)
         // No discovery or connection. Inspect the review sheet without sending.
         settings.agentsEnabled = true
         settings.hermesUseCLI = false

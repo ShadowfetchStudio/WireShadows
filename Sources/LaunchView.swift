@@ -64,13 +64,19 @@ final class LaunchSession: ObservableObject {
             defer { busy = "" }
             do {
                 let info = try await coordinator.review(url)
-                archive = url
-                snapshots = info.roots.first(where: { $0 == "snapshots" }) ?? ""
-                usePreferences = false
-                useFeeds = false
-                review = info
+                reviewVerified(url, info)
             } catch { self.error = error.localizedDescription }
         }
+    }
+
+    func reviewVerified(_ url: URL, _ info: MigrationSummary) {
+        guard engine == nil, !blocked else { return }
+        archive = url
+        snapshots = info.roots.first(where: { $0 == "snapshots" }) ?? ""
+        usePreferences = false
+        useFeeds = false
+        error = ""
+        review = info
     }
 
     func cancelReview() {
@@ -103,6 +109,8 @@ struct LaunchView: View {
     @ObservedObject var session: LaunchSession
     @ObservedObject private var settings = SettingsStore.shared
     @State private var customize = false
+    @State private var backingUp = false
+    @State private var confirmFresh = false
 
     var body: some View {
         VStack(spacing: 22) {
@@ -128,6 +136,13 @@ struct LaunchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { session.check() }
+        .sheet(isPresented: $backingUp) { BackupView(review: session.reviewVerified) }
+        .alert("Start with an empty library?", isPresented: $confirmFresh) {
+            Button("Cancel", role: .cancel) {}
+            Button("Start Fresh") { session.start() }
+        } message: {
+            Text("Your original Agent News Bot library will stay in place. Import requires a new WireShadows folder and can’t merge into a library you’ve already created.")
+        }
     }
 
     private var welcome: some View {
@@ -156,13 +171,23 @@ struct LaunchView: View {
             .padding(18).frame(maxWidth: 450, alignment: .leading).anbCard()
             HStack(spacing: 12) {
                 Button("Import Backup…") { session.choose() }
-                Button(session.legacyFound ? "Start Fresh" : "Start Reading") { session.start() }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(settings.enabledDesks.isEmpty)
+                if session.legacyFound {
+                    Button("Back Up Agent News Bot…") { backingUp = true }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Start Reading") { session.start() }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .disabled(settings.enabledDesks.isEmpty)
+                }
             }.controlSize(.large)
-            if let guide = Bundle.main.url(forResource: "APPLICATION_RECOVERY", withExtension: "md") {
-                Button("How to make a backup") { NSWorkspace.shared.open(guide) }
-                    .buttonStyle(.link)
+            HStack(spacing: 16) {
+                if session.legacyFound {
+                    Button("Start Fresh…") { confirmFresh = true }.buttonStyle(.link)
+                        .disabled(settings.enabledDesks.isEmpty)
+                }
+                if let guide = Bundle.main.url(forResource: "APPLICATION_RECOVERY", withExtension: "md") {
+                    Button("Backup Guide") { NSWorkspace.shared.open(guide) }.buttonStyle(.link)
+                }
             }
         }
         .sheet(isPresented: $customize) {

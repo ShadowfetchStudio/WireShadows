@@ -25,6 +25,18 @@ import Security
                     try output(["fresh":true]); return
                 }
                 let source = URL(fileURLWithPath: args[5], isDirectory: true)
+                if args[6] == "backup-research" {
+                    let info = try await coordinator.backupResearch(to: source)
+                    try output(["kind":info.kind, "counts":info.counts, "roots":info.roots])
+                    return
+                }
+                if args[6] == "backup-application" || args[6] == "backup-running" {
+                    let config = try Data(contentsOf: URL(fileURLWithPath: args[8]))
+                    let info = try await coordinator.backupApplication(home: URL(fileURLWithPath: args[7]),
+                        preferences: config, archive: source, writersStopped: args[6] == "backup-application")
+                    try output(["kind":info.kind, "counts":info.counts, "roots":info.roots, "theme":info.values?.appearance ?? ""])
+                    return
+                }
                 let info = try await coordinator.review(source)
                 if args[6] == "preferences" {
                     let defaults = UserDefaults(suiteName: AppPaths.bundleId + "." + UUID().uuidString)!

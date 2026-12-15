@@ -66,10 +66,12 @@ struct MigrationSummary: Decodable, Sendable {
 
 struct MigrationCoordinator: Sendable {
     enum Failure: LocalizedError {
-        case python, unsafe, exists, space, invalid, incomplete, mismatch, staging, unsupported
+        case python, unsafe, exists, space, invalid, incomplete, mismatch, staging, unsupported, backup, running
         var errorDescription: String? {
             switch self {
-            case .python: return "Import requires Python 3.10 or later with SQLite support. Reading news works without Python."
+            case .python: return "Backup and import require Python 3.10 or later with SQLite support. Reading news works without Python."
+            case .backup: return "Couldn’t verify a new backup. Choose a writable folder outside the library, check disk space and inspect the recovery guide. Keep any incomplete copy separate."
+            case .running: return "Quit Agent News Bot and pause its agents, consumers and other writers before making a backup."
             case .unsafe: return "Choose a private, local backup folder. Linked or incomplete locations can’t be used."
             case .exists: return "The WireShadows folder already exists. Quit and reopen to use it. Nothing was replaced."
             case .space: return "There isn’t enough free space to stage the research and build the search index."
@@ -129,7 +131,34 @@ struct MigrationCoordinator: Sendable {
                                                  timeout: 900, maxOutput: 512 * 1024)
             return try JSONDecoder().decode(MigrationSummary.self, from: Data(raw.utf8))
         } catch is CancellationError { throw CancellationError() }
-        catch { throw args.first == "review" ? Failure.invalid : Failure.staging }
+        catch {
+            if args.first?.hasPrefix("backup-") == true { throw Failure.backup }
+            throw args.first == "review" ? Failure.invalid : Failure.staging
+        }
+    }
+
+    func backupResearch(to archive: URL) async throws -> MigrationSummary {
+        guard try existingProfile() else { throw Failure.unsupported }
+        return try await invoke(["backup-research", "--home", destination.path, "--backup", archive.path])
+    }
+
+    /// Only the explicit welcome-screen action provides the stopped legacy
+    /// profile and defaults export. A research-only backup never reads either.
+    func backupApplication(home: URL, preferences: Data, archive: URL, writersStopped: Bool) async throws -> MigrationSummary {
+        guard writersStopped else { throw Failure.running }
+        guard try !existingProfile(), preferences.count <= 512 * 1024 else { throw Failure.backup }
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        guard mkdir(temporary.path, 0o700) == 0 else { throw Failure.backup }
+        let config = temporary.appendingPathComponent("preferences.plist")
+        defer {
+            // Remove only this operation's own short-lived private export.
+            _ = unlink(config.path)
+            _ = rmdir(temporary.path)
+        }
+        try preferences.write(to: config, options: .withoutOverwriting)
+        guard chmod(config.path, 0o600) == 0 else { throw Failure.backup }
+        return try await invoke(["backup-application", "--home", home.path, "--config", config.path,
+                                 "--backup", archive.path, "--writers-stopped", "--show-settings"])
     }
 
     func review(_ archive: URL) async throws -> MigrationSummary {

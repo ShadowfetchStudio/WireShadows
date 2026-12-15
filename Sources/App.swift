@@ -87,6 +87,10 @@ private struct ReaderCommands: Commands {
     @FocusedObject private var reader: ReaderModel?
 
     var body: some Commands {
+        CommandGroup(after: .saveItem) {
+            Button("Back Up Research…") { reader?.panel = .backup }
+                .disabled(reader == nil || reader?.writing == true || reader?.panel != nil)
+        }
         CommandMenu("Reader") {
             Button("Refresh") { Task { await reader?.engine.fetchFresh() } }
                 .keyboardShortcut("r", modifiers: .command)

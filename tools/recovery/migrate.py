@@ -187,10 +187,32 @@ def stage(folder, target, *, digest, snapshots=""):
     return info
 
 
+def create(home, folder, *, configuration=None, writers_stopped=False):
+    """Create and immediately verify a new archive for the native backup sheet."""
+    home = application.root(home)
+    folder = Path(folder).absolute()
+    parent = application.root(folder.parent)
+    if parent == home or home in parent.parents:
+        raise recovery.RecoveryError("Choose a folder outside the library")
+    if configuration is None:
+        # Live research copies have a separate SQLite snapshot per database.
+        # Never claim a consistent configuration or exports while running.
+        recovery.backup(home, folder, **BOUNDS)
+    else:
+        exports = home / "Exports"
+        application.backup(home, folder, platform="macos", config=configuration,
+                           exports={"snapshots": exports} if os.path.lexists(exports) else {},
+                           writers_stopped=writers_stopped, **BOUNDS)
+    return review(folder, show_settings=configuration is not None)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("review", "stage"))
+    parser.add_argument("action", choices=("review", "stage", "backup-research", "backup-application"))
     parser.add_argument("--backup", required=True, type=Path)
+    parser.add_argument("--home", type=Path)
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--writers-stopped", action="store_true")
     parser.add_argument("--destination", type=Path)
     parser.add_argument("--digest")
     parser.add_argument("--snapshots", default="")
@@ -201,10 +223,18 @@ def main():
     try:
         if args.action == "review":
             result = review(args.backup, show_settings=args.show_settings)
-        else:
+        elif args.action == "stage":
             if not args.destination or not args.digest:
                 parser.error("stage requires --digest and --destination")
             result = stage(args.backup, args.destination, digest=args.digest, snapshots=args.snapshots)
+        else:
+            application_backup = args.action == "backup-application"
+            if not args.home or application_backup != bool(args.config) or application_backup != args.writers_stopped:
+                parser.error("backup requires --home, application backup also requires --config and --writers-stopped")
+            result = create(args.home, args.backup, configuration=args.config, writers_stopped=args.writers_stopped)
+            if not args.show_settings:
+                result.pop("values", None)
+                result.pop("feeds", None)
         print(json.dumps(result, separators=(",", ":")))
         return 0
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, OverflowError, RecursionError):

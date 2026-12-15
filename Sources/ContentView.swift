@@ -61,6 +61,7 @@ struct ContentView: View {
             }
         case .operations: CoverageView()
         case .sources: SourceManagerView(engine: engine)
+        case .backup: BackupView()
         case .editor(let id):
             EditorialView(store: engine.stories, storyID: id) { reader.reload() }
         case .repair(let id):

@@ -137,7 +137,7 @@ struct SettingsView: View {
                         Button("Backup Instructions") { NSWorkspace.shared.open(guide) }
                     }
                 }
-                Text("Archive while the app and external writers are stopped. Recovery needs Python 3.10 or later. The research journal is preserved unless you explicitly prune verified, backed-up history.")
+                Text("Use File → Back Up Research for a live SQLite copy. To include settings and exports, quit the app and follow the backup instructions. Recovery needs Python 3.10 or later.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Reading activity") {
