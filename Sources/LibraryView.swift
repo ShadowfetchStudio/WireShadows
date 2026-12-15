@@ -12,7 +12,7 @@ private struct LibraryPreference: Identifiable {
 
 struct LibraryView: View {
     let store: StoryStore
-    var refreshSnapshot: () -> String? = { nil }
+    var refreshSnapshot: () async -> String? = { nil }
     @Environment(\.dismiss) private var dismiss
     @State private var q = ""
     @State private var entity = ""

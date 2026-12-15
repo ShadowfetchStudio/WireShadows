@@ -140,7 +140,7 @@ struct SourceManagerView: View {
             }
             Section("Health") {
                 HStack {
-                    Button("Test Source") { check(item) }.disabled(checkTask != nil || engine.isFetching)
+                    Button("Test Source") { check(item) }.disabled(checkTask != nil || engine.working)
                     if checkingID == item.id { ProgressView().controlSize(.small) }
                 }
                 Text("Testing contacts the source and updates its health. It adds no stories, deliveries or alerts.")

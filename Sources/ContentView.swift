@@ -155,7 +155,7 @@ struct ContentView: View {
         ToolbarItemGroup(placement: .automatic) {
             Button { Task { await engine.fetchFresh() } } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
-            }.disabled(engine.isFetching || engine.isRestoring).help("Refresh all enabled desks (⌘R)")
+            }.disabled(engine.working).help("Refresh all enabled desks (⌘R)")
             Button { reader.navigate(.search) } label: {
                 Label("Search", systemImage: "magnifyingglass")
             }.help("Search retained stories (⌘F)")
@@ -198,7 +198,7 @@ struct ReaderActions: View {
         }
         Divider()
         Button("Edit Story and Drafts…") { reader.panel = .editor(item.id) }
-        Button("Repair Grouping…") { reader.panel = .repair(item.id) }.disabled(reader.engine.isFetching)
+        Button("Repair Grouping…") { reader.panel = .repair(item.id) }.disabled(reader.engine.working)
         Button("Copy X Draft") { reader.engine.copyTweet(item.article) }
             .disabled(!item.safeLinks || item.article.tweet.isEmpty || item.article.tweetChars > 280)
         if reader.engine.settings.agentsEnabled {

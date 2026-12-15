@@ -2,7 +2,7 @@ import SwiftUI
 
 struct GroupRepairView: View {
     let store: StoryStore, storyID: String
-    var refreshSnapshot: () -> String?
+    var refreshSnapshot: () async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var source: [String: Any] = [:]
     @State private var target: [String: Any] = [:]
@@ -107,7 +107,15 @@ struct GroupRepairView: View {
             HStack {
                 Button("Reload current evidence") { Task { await loadSource() } }.disabled(busy || finished)
                 Spacer()
-                if finished { Button("Refresh visible batch") { message = refreshSnapshot() ?? "Visible batch refreshed; review affected drafts." } }
+                if finished {
+                    Button("Refresh visible batch") {
+                        busy = true
+                        Task {
+                            message = await refreshSnapshot() ?? "Visible batch refreshed. Review affected drafts."
+                            busy = false
+                        }
+                    }.disabled(busy)
+                }
                 Button("Review and apply repair…") { confirming = true }.disabled(!canApply)
             }
         }.padding(20).frame(width: 790, height: 650)
@@ -178,7 +186,7 @@ struct GroupRepairView: View {
                 return try JSONSerialization.data(withJSONObject: store.repairGroup(request))
             }.value
             finished = true; receipt = operationID
-            message = refreshSnapshot() ?? "Repair saved. Affected drafts now need review."
+            message = await refreshSnapshot() ?? "Repair saved. Affected drafts now need review."
         } catch LibraryFailure.conflict(let detail) { message = detail }
         catch LibraryFailure.invalid(let detail) { message = detail }
         catch { message = "Repair could not be saved. Existing journal data is preserved; retry or reload evidence." }

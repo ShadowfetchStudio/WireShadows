@@ -28,7 +28,7 @@ final class AgentBridge: @unchecked Sendable {
     var stories: StoryStore?
     var sourceHealth = SourceHealth.shared
     var fetchHandler: (() async throws -> Int)?
-    var groupRepairHandler: (() -> String?)?
+    var groupRepairHandler: (@Sendable () async -> String?)?
     var libraryChangeHandler: (() -> Void)?
 
     var endpoint: String { "http://127.0.0.1:\(port)" }
@@ -377,7 +377,7 @@ final class AgentBridge: @unchecked Sendable {
                     let fetching = statusProvider().fetching || jobLock.withLock { job["state"] as? String == "running" }
                     guard !fetching else { throw LibraryFailure.conflict("fetch in progress; retry the repair after completion") }
                     let receipt = try stories.repairGroup(body)
-                    return json(200, ["repair": receipt, "snapshot_error": groupRepairHandler?() ?? NSNull()])
+                    return json(200, ["repair": receipt, "snapshot_error": refreshAfterRepair() ?? NSNull()])
                 }
                 guard Set(query.keys) == ["operation_id"] else { throw LibraryFailure.invalid("operation_id is required") }
                 guard let receipt = try stories.repairReceipt(query["operation_id"] ?? "") else { throw LibraryFailure.missing }
@@ -406,6 +406,25 @@ final class AgentBridge: @unchecked Sendable {
         catch LibraryFailure.invalid(let message) { return json(400, ["error": message]) }
         catch LibraryFailure.conflict(let message) { return json(409, ["error": message]) }
         catch { return json(503, ["error": "story storage unavailable"]) }
+    }
+
+    // The synchronous v1 response includes the snapshot result. Only this
+    // connection's GCD worker waits, with a deadline. The UI remains runnable.
+    private func refreshAfterRepair() -> String? {
+        guard let handler = groupRepairHandler else { return nil }
+        final class Reply: @unchecked Sendable {
+            let done = DispatchSemaphore(value: 0)
+            var error: String?
+        }
+        let reply = Reply()
+        Task {
+            reply.error = await handler()
+            reply.done.signal()
+        }
+        guard reply.done.wait(timeout: .now() + 15) == .success else {
+            return "Repair committed. Check the visible snapshot after the refresh finishes."
+        }
+        return reply.error
     }
 
     private func finishJob(total: Int?, error: String?) {

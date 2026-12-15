@@ -68,6 +68,11 @@ final class NewsEngine: ObservableObject {
     @Published var report: FetchReport?
     @Published var coverageState = "unknown"
     @Published private(set) var snapshotError = ""
+    @Published private(set) var snapshotBusy = false
+    private var pendingExport: SnapshotExport?
+    private var repairPending = false
+    private var retryRepair = false
+    var working: Bool { isFetching || isRestoring || snapshotBusy }
     @Published var hermes = AgentStatus(kind: .hermes, label: "Hermes", detail: "Connection not checked.", ready: false)
     @Published var openclaw = AgentStatus(kind: .openclaw, label: "OpenClaw", detail: "Connection not checked.", ready: false)
     @Published var bridgeReady = false
@@ -125,7 +130,7 @@ final class NewsEngine: ObservableObject {
             Task { @MainActor in self?.libraryChanged() }
         }
         bridge.groupRepairHandler = { [weak self] in
-            DispatchQueue.main.sync { self?.refreshRepairedSnapshot() }
+            await self?.refreshRepairedSnapshot()
         }
         bridge.articlesProvider = { snap.readArticles() }
         bridge.desksProvider = { snap.readDesks() }
@@ -175,22 +180,48 @@ final class NewsEngine: ObservableObject {
         }
     }
 
-    @discardableResult func refreshRepairedSnapshot() -> String? {
+    @discardableResult func refreshRepairedSnapshot() async -> String? {
+        guard !isFetching && !isRestoring && !snapshotBusy else {
+            repairPending = true
+            return "Repair recorded. The visible stories will update after the current operation."
+        }
+        snapshotBusy = true
+        snapshot.setFetching(true)
+        defer { snapshotBusy = false; finishOperation() }
+        let db = stories, previous = articles, priorDesks = desks
+        let lookback = settings.lookbackHours, enabled = settings.enabledDesks, limit = settings.maxPerDesk
+        let fetchedAt = snapshot.readStatus().fetchedAt
         do {
-            let current = try stories.reconcileGroups(articles.map(\.wire)).map { try Article.fromWire($0) }
-            articles = SnapshotPolicy.merge(previous: current, fresh: [],
-                previousFetchedAt: snapshot.readStatus().fetchedAt.flatMap(DateStamp.parse), lookback: settings.lookbackHours,
-                enabled: settings.enabledDesks, limit: settings.maxPerDesk)
-            for i in desks.indices { desks[i].articles = articles.filter { $0.displayDesks.contains(desks[i].desk) } }
-            let fetchedAt = snapshot.readStatus().fetchedAt
+            let updated = try await Task.detached(priority: .userInitiated) {
+                let current = try db.reconcileGroups(previous.map(\.wire)).map { try Article.fromWire($0) }
+                let merged = SnapshotPolicy.merge(previous: current, fresh: [],
+                    previousFetchedAt: fetchedAt.flatMap(DateStamp.parse), lookback: lookback, enabled: enabled, limit: limit)
+                return (merged, SnapshotExport.distributing(merged, among: priorDesks))
+            }.value
+            (articles, desks) = updated
             snapshot.update(articles: articles, desks: desks, fetchedAt: fetchedAt)
-            if let fetchedAt, !persistSnapshot(fetchedAt: fetchedAt) { return snapshotError }
+            if let fetchedAt {
+                let batch = SnapshotExport(articles: articles, desks: desks, scanned: report?.scanned ?? articles.count,
+                                           fetchedAt: fetchedAt, lookback: lookback)
+                if !(await persistSnapshot(batch)) { return snapshotError }
+            }
             status = "Story groups repaired. Review affected drafts before approval."
             return nil
         } catch {
-            let message = "Repair saved in the journal, but the visible snapshot could not be refreshed. Reload the app to retry."
-            status = message; snapshotError = message; snapshot.setPersistenceError(message)
+            let message = "Repair saved in the journal. Retry to update the visible stories."
+            status = message
+            retryRepair = true
+            snapshotError = message
+            snapshot.setPersistenceError(message)
             return message
+        }
+    }
+
+    private func finishOperation() {
+        snapshot.setFetching(false)
+        if repairPending {
+            repairPending = false
+            Task { await refreshRepairedSnapshot() }
         }
     }
 
@@ -240,23 +271,25 @@ final class NewsEngine: ObservableObject {
     }
 
     private func fetchForBridge() async throws -> Int {
-        guard !isFetching else { throw BridgeFetchFailure.busy }
+        guard !working else { throw BridgeFetchFailure.busy }
         let previous = completedFetches
         await fetchFresh()
         guard completedFetches != previous else { throw BridgeFetchFailure.failed }
         return snapshot.readArticles().count
     }
 
-    func fetchFresh() async {
+    typealias DeskLoader = @Sendable (Desk, [RegisteredSource], FreshnessStore) async -> DeskResult
+
+    func fetchFresh(using loader: DeskLoader? = nil) async {
         guard !AppPaths.recoveryIncomplete(in: AppPaths.support) else {
             status = "Fetching is disabled for an incomplete recovery folder. Restore into a new folder."
             return
         }
         guard settings.setupCompleted else { status = "Complete setup before fetching."; return }
-        guard !isFetching, !isRestoring else { return }
+        guard !working else { return }
         isFetching = true
         snapshot.setFetching(true)
-        defer { isFetching = false; snapshot.setFetching(false) }
+        defer { isFetching = false; finishOperation() }
         do {
             let journal = stories
             try await Task.detached { try journal.storagePreflight() }.value
@@ -297,6 +330,7 @@ final class NewsEngine: ObservableObject {
             for desk in Desk.allCases {
                 guard let active = sources[desk], !active.isEmpty else { continue }
                 group.addTask {
+                    if let loader { return await loader(desk, active, self.store) }
                     switch desk {
                     case .hackerNews:
                         return await HNClient.fetch(lookbackHours: lookback, maxItems: maxItems, store: self.store)
@@ -345,12 +379,12 @@ final class NewsEngine: ObservableObject {
         let candidates = results.flatMap(\.articles)
         let journal = stories
         let freshness = store
-        let previousWire = articles.map(\.wire)
+        let previous = articles
         let previousFetchedAt = snapshot.readStatus().fetchedAt.flatMap(DateStamp.parse)
         let resultsCopy = results
-        let persisted: (merged: [Article], changedCount: Int)
+        let persisted: (merged: [Article], changedCount: Int, desks: [DeskResult])
         do {
-            persisted = try await Task.detached { () throws -> ([Article], Int) in
+            persisted = try await Task.detached { () throws -> ([Article], Int, [DeskResult]) in
                 let ingested = try journal.ingest(candidates)
                 for result in resultsCopy {
                     for update in result.cacheUpdates {
@@ -359,12 +393,12 @@ final class NewsEngine: ObservableObject {
                     for (symbol, payload) in result.quoteUpdates { freshness.saveQuote(symbol, payload: payload) }
                 }
                 freshness.markBatch(candidates.map { (id: $0.id, url: $0.url, title: $0.title, desk: $0.desk.rawValue) })
-                let current = try journal.reconcileGroups(previousWire).map { try Article.fromWire($0) }
+                let current = try journal.reconcileGroups(previous.map(\.wire)).map { try Article.fromWire($0) }
                 let combined = SnapshotPolicy.merge(previous: current, fresh: ingested,
                     previousFetchedAt: previousFetchedAt, lookback: lookback,
                     enabled: enabled, limit: maxItems)
                 freshness.pruneSeen(olderThanDays: 30)
-                return (combined, ingested.count)
+                return (combined, ingested.count, SnapshotExport.distributing(combined, among: resultsCopy))
             }.value
         } catch {
             status = "Story storage failed. Open Operations to inspect storage limits before retrying. No deliveries acknowledged."
@@ -372,7 +406,7 @@ final class NewsEngine: ObservableObject {
         }
         let merged = persisted.merged
         let changedCount = persisted.changedCount
-        for i in results.indices { results[i].articles = merged.filter { $0.displayDesks.contains(results[i].desk) } }
+        results = persisted.desks
 
         let finished = Date()
         let fetchedAtISO = ISO8601DateFormatter().string(from: finished)
@@ -383,7 +417,8 @@ final class NewsEngine: ObservableObject {
         snapshot.update(articles: merged, desks: results, fetchedAt: fetchedAtISO)
 
         report = FetchReport(started: started, finished: finished, freshCount: changedCount, scanned: scanned, desks: results)
-        let saved = persistSnapshot(fetchedAt: fetchedAtISO)
+        let saved = await persistSnapshot(SnapshotExport(articles: merged, desks: results, scanned: scanned,
+                                                         fetchedAt: fetchedAtISO, lookback: lookback))
         if saved { completedFetches += 1 }
         let errors = results.flatMap(\.sourceErrors).count
         let coverageLabel = "Coverage: " + coverageState + " · "
@@ -396,8 +431,6 @@ final class NewsEngine: ObservableObject {
         }
         status = coverageLabel + status
         if !saved { status += " · Snapshot not saved; see storage warning." }
-        isFetching = false
-        snapshot.setFetching(false)
     }
 
     func copyTweet(_ article: Article) {
@@ -517,53 +550,33 @@ final class NewsEngine: ObservableObject {
         NSWorkspace.shared.open(AppPaths.exports)
     }
 
-    func retrySnapshotSave() {
-        guard !isFetching, let fetchedAt = snapshot.readStatus().fetchedAt else { return }
-        if persistSnapshot(fetchedAt: fetchedAt) { status = "Current snapshot saved. No sources were fetched again." }
+    func retrySnapshotSave() async {
+        guard !isFetching, !isRestoring, !snapshotBusy else { return }
+        if retryRepair {
+            await refreshRepairedSnapshot()
+            return
+        }
+        guard let batch = pendingExport else { return }
+        snapshotBusy = true
+        snapshot.setFetching(true)
+        defer { snapshotBusy = false; finishOperation() }
+        if await persistSnapshot(batch) { status = "Snapshot saved. No sources were fetched again." }
     }
 
-    @discardableResult
-    private func persistSnapshot(fetchedAt: String) -> Bool {
+    private func persistSnapshot(_ batch: SnapshotExport) async -> Bool {
+        let directory = AppPaths.exports
+        retryRepair = false
         do {
-            try exportJSON(fetchedAt: fetchedAt)
-            snapshotError = ""; snapshot.setPersistenceError(nil)
+            try await Task.detached(priority: .utility) { try batch.write(in: directory) }.value
+            pendingExport = nil
+            snapshotError = ""
+            snapshot.setPersistenceError(nil)
             return true
         } catch {
-            snapshotError = "Snapshot not saved: \(error.localizedDescription) The preceding snapshot and story journal are preserved. Check \(AppPaths.exports.path), then Retry save."
+            pendingExport = batch
+            snapshotError = "Snapshot not saved. \(error.localizedDescription) The preceding snapshot and story journal are preserved. Check \(directory.path), then retry."
             snapshot.setPersistenceError(snapshotError)
             return false
-        }
-    }
-
-    private func exportJSON(fetchedAt: String) throws {
-        let payload: [String: Any] = [
-            "fetched_at": fetchedAt,
-            "finished_at": fetchedAt,
-            "scanned": report?.scanned ?? articles.count,
-            "total_articles": articles.count,
-            "coverage": Coverage.summary(desks.flatMap(\.coverageChecks)),
-            "desks": desks.map(\.wire),
-            "articles": articles.map(\.wire),
-            "lookback_hours": settings.lookbackHours,
-            "categories": Dictionary(uniqueKeysWithValues: Desk.allCases.map { desk in
-                (desk.title, articles.filter { $0.displayDesks.contains(desk) }.map(\.wire))
-            })
-        ]
-        try SnapshotWriter.save(payload, in: AppPaths.exports)
-        pruneOldExports(keep: 50)
-    }
-
-    private func pruneOldExports(keep: Int) {
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: AppPaths.exports,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else { return }
-        let timestamped = files
-            .filter { $0.lastPathComponent.hasPrefix("wireshadows_") && $0.pathExtension == "json" }
-            .sorted { $0.lastPathComponent > $1.lastPathComponent }
-        for old in timestamped.dropFirst(keep) {
-            try? FileManager.default.removeItem(at: old)
         }
     }
 

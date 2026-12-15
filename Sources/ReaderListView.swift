@@ -38,7 +38,7 @@ struct ReaderListView: View {
             header
             Divider()
             if !engine.snapshotError.isEmpty {
-                warning(engine.snapshotError, button: "Retry Save") { engine.retrySnapshotSave() }
+                warning(engine.snapshotError, button: "Retry Save") { Task { await engine.retrySnapshotSave() } }
             }
             if !reader.problem.isEmpty {
                 warning(reader.problem, button: "Retry") { reader.reload() }
@@ -308,7 +308,7 @@ struct ReaderListView: View {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button(button, action: action).disabled(engine.isFetching).controlSize(.small)
+            Button(button, action: action).disabled(engine.working).controlSize(.small)
         }.padding(10).background(Color.orange.opacity(0.1))
     }
 }

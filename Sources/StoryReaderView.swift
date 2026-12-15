@@ -216,7 +216,7 @@ struct StoryReaderView: View {
         } else { ProgressView() }
         Divider()
         Button("Repair Grouping…") { reader.panel = .repair(item.id) }
-            .disabled(reader.engine.isFetching)
+            .disabled(reader.engine.working)
     }
 
     private func reportColumn(_ label: String, selection: Binding<Int>, other: Binding<Int>) -> some View {

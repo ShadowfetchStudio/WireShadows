@@ -78,7 +78,7 @@ private struct MenuStatus: View {
             Text("Checked \(time.formatted(date: .abbreviated, time: .shortened))")
         }
         Button(engine.isFetching ? "Refreshing…" : "Refresh") { Task { await engine.fetchFresh() } }
-            .disabled(engine.isRestoring || engine.isFetching)
+            .disabled(engine.working)
         Divider()
     }
 }
@@ -90,7 +90,7 @@ private struct ReaderCommands: Commands {
         CommandMenu("Reader") {
             Button("Refresh") { Task { await reader?.engine.fetchFresh() } }
                 .keyboardShortcut("r", modifiers: .command)
-                .disabled(reader == nil || reader?.engine.isFetching == true || reader?.engine.isRestoring == true)
+                .disabled(reader == nil || reader?.engine.working == true)
             Button("Search Library") { reader?.navigate(.search) }
                 .keyboardShortcut("f", modifiers: .command).disabled(reader == nil)
             Button("Today") { reader?.navigate(.today) }
