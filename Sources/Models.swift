@@ -324,13 +324,14 @@ enum CanonicalURL {
 }
 
 enum DateStamp {
+    // These value-type strategies avoid constructing formatters for every
+    // observation, row and revision in the retained library.
+    private static let whole = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
     static func parse(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: raw) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: raw) { return date }
+        if let date = try? (raw.contains(".") ? fractional : whole).parse(raw) { return date }
         let rfc = DateFormatter()
         rfc.locale = Locale(identifier: "en_US_POSIX")
         rfc.timeZone = TimeZone(secondsFromGMT: 0)
