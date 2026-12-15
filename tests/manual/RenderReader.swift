@@ -1,0 +1,91 @@
+import AppKit
+import SwiftUI
+
+/// Render only this test executable's own views using a synthetic, offline library.
+/// Never linked into the application. Does not need screen recording permission.
+@main
+@MainActor
+struct RenderReader {
+    enum Failure: Error { case profile, rendering }
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task { @MainActor in
+            do {
+                try await render()
+                exit(0)
+            } catch {
+                print("View rendering failed · \(error)")
+                exit(1)
+            }
+        }
+        app.run()
+    }
+
+    static func render() async throws {
+        guard AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "synthetic",
+              FileManager.default.fileExists(atPath: AppPaths.profile.appendingPathComponent("stories.sqlite").path)
+        else { throw Failure.profile }
+        let settings = SettingsStore.shared
+        settings.beginProfile(recovered: true)
+        let session = LaunchSession()
+        session.check()
+        guard let reader = session.reader else { throw Failure.profile }
+        let engine = reader.engine
+        for _ in 0..<250 where engine.isRestoring { try await Task.sleep(for: .milliseconds(20)) }
+        reader.reload()
+        for _ in 0..<250 where reader.loading { try await Task.sleep(for: .milliseconds(20)) }
+        guard reader.items.count == 12, !engine.isFetching,
+              reader.items.allSatisfy({ $0.article.host == "example.org" })
+        else { throw Failure.profile }
+        guard let story = reader.selected else { throw Failure.profile }
+        for mode in [AppearanceMode.light, .dark] {
+            NSApp.appearance = mode.nsAppearance
+            settings.appearance = mode
+            // Offscreen AppKit drawing cannot composite sidebar vibrancy.
+            // Render the two reader panes as they appear with the sidebar hidden.
+            for tab in [StoryReaderView.Tab.article, .compare] {
+                let panes = HStack(spacing: 0) {
+                    ReaderListView(reader: reader, engine: engine).frame(width: 378)
+                    Divider()
+                    StoryReaderView(reader: reader, item: story, initialTab: tab)
+                        .background(Color(nsColor: .textBackgroundColor))
+                }
+                try await draw(panes, tab.rawValue + "-" + mode.rawValue, 1089, 780)
+            }
+            try await draw(StoryReaderView(reader: reader, item: story, initialTab: .compare),
+                           "narrow-" + mode.rawValue, 370, 620)
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        settings.appearance = .light
+        try await draw(SourceManagerView(engine: engine), "sources", 800, 580)
+        try await draw(FeedEditorView(store: engine.store, original: nil) { _ in }, "add-feed", 520, 540)
+        reader.navigate(.search)
+        reader.filters.text = "research"
+        try await draw(ReaderListView(reader: reader, engine: engine), "search", 378, 720)
+    }
+
+    static func draw<V: View>(_ content: V, _ name: String, _ width: CGFloat, _ height: CGFloat) async throws {
+        let root = content.frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor))
+        let bounds = NSRect(x: 0, y: 0, width: width, height: height)
+        let window = NSWindow(contentRect: bounds, styleMask: [.titled, .closable, .resizable],
+                              backing: .buffered, defer: false)
+        window.title = "WireShadows"
+        window.appearance = NSApp.appearance
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: root)
+        window.contentView = host
+        host.frame = bounds
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        host.layoutSubtreeIfNeeded()
+        guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Failure.rendering }
+        host.cacheDisplay(in: host.bounds, to: image)
+        guard let data = image.representation(using: .png, properties: [:]) else { throw Failure.rendering }
+        let file = AppPaths.profile.deletingLastPathComponent().appendingPathComponent(name + ".png")
+        try data.write(to: file, options: .withoutOverwriting)
+        print("\(name) · \(image.pixelsWide) × \(image.pixelsHigh)")
+        window.close()
+    }
+}

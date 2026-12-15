@@ -365,10 +365,11 @@ struct ReaderListView: View {
 private struct ReaderRow: View {
     let item: ReaderItem
     let freshness: String?
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Circle().fill(item.unread ? Color.accentColor : .clear)
+            Circle().fill(item.unread ? (prominence == .increased ? Color.primary : .accentColor) : .clear)
                 .frame(width: 7, height: 7).padding(.top, 5)
                 .accessibilityLabel(item.unread ? "Unread" : "Read")
             VStack(alignment: .leading, spacing: 5) {

@@ -12,6 +12,12 @@ struct StoryReaderView: View {
     @State private var left = 0
     @State private var right = 1
 
+    init(reader: ReaderModel, item: ReaderItem, initialTab: Tab = .article) {
+        self.reader = reader
+        self.item = item
+        _tab = State(initialValue: initialTab)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Picker("Story view", selection: $tab) {
@@ -22,18 +28,20 @@ struct StoryReaderView: View {
             .pickerStyle(.segmented).labelsHidden()
             .frame(maxWidth: 410).padding(.horizontal, 24).padding(.vertical, 15)
             Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 21) {
-                    switch tab {
-                    case .article: article
-                    case .compare: comparison
-                    case .history: history
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 21) {
+                        switch tab {
+                        case .article: article
+                        case .compare: comparison(sideBySide: viewport.size.width >= 600)
+                        case .history: history
+                        }
                     }
-                }
-                .frame(maxWidth: tab == .compare ? 920 : 680, alignment: .leading)
-                .padding(.horizontal, 30).padding(.vertical, 27)
-                .frame(maxWidth: .infinity, alignment: .top)
-            }.id(tab)
+                    .frame(maxWidth: tab == .compare ? 920 : 680, alignment: .leading)
+                    .padding(.horizontal, 30).padding(.vertical, 27)
+                    .frame(maxWidth: .infinity, alignment: .top)
+                }.id(tab)
+            }
         }
         .task(id: item.article.storyJSON) {
             let value = item
@@ -188,7 +196,7 @@ struct StoryReaderView: View {
                                  in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    @ViewBuilder private var comparison: some View {
+    @ViewBuilder private func comparison(sideBySide: Bool) -> some View {
         Text(item.reportCount == 1 ? "Source details" : "Compare reports")
             .font(.title.bold()).accessibilityAddTraits(.isHeader)
         Text("Reports can share a wire service or an original source. Multiple links do not establish independent confirmation.")
@@ -199,17 +207,13 @@ struct StoryReaderView: View {
         }
         if !item.note.isEmpty { Text(verbatim: item.note).font(.headline) }
         if reports.count > 1 {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 14) {
-                    reportColumn("First report", selection: $left, other: $right).frame(minWidth: 230)
-                    Divider()
-                    reportColumn("Second report", selection: $right, other: $left).frame(minWidth: 230)
-                }
-                VStack(alignment: .leading, spacing: 18) {
-                    reportColumn("First report", selection: $left, other: $right)
-                    Divider()
-                    reportColumn("Second report", selection: $right, other: $left)
-                }
+            let layout = sideBySide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+            layout {
+                reportColumn("First report", selection: $left, other: $right)
+                Divider()
+                reportColumn("Second report", selection: $right, other: $left)
             }
         } else if let report = reports.first {
             ReportDetail(report: report)
