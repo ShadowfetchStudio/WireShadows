@@ -24,6 +24,22 @@ struct RenderReader {
     }
 
     static func render() async throws {
+        if AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "fresh-profile",
+           !FileManager.default.fileExists(atPath: AppPaths.profile.path) {
+            // A brand-new Mac: no older library, the default starter desks.
+            let firstLaunch = LaunchSession()
+            firstLaunch.check()
+            guard firstLaunch.engine == nil, !firstLaunch.legacyFound,
+                  let icon = NSImage(contentsOfFile: "Resources/AppIcon-1024.png") else { throw Failure.profile }
+            NSApp.applicationIconImage = icon
+            for mode in [AppearanceMode.light, .dark] {
+                NSApp.appearance = mode.nsAppearance
+                try await draw(LaunchView(session: firstLaunch), "welcome-fresh-" + mode.rawValue, 920, 620)
+            }
+            guard !FileManager.default.fileExists(atPath: AppPaths.profile.appendingPathComponent("stories.sqlite").path)
+            else { throw Failure.profile }
+            return
+        }
         if AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "new-profile",
            !FileManager.default.fileExists(atPath: AppPaths.profile.path) {
             let firstLaunch = LaunchSession()
@@ -78,6 +94,8 @@ struct RenderReader {
             }
             try await draw(StoryReaderView(reader: reader, item: story, initialTab: .compare),
                            "narrow-" + mode.rawValue, 370, 620)
+            try await draw(StoryInspector(reader: reader, item: story), "inspector-" + mode.rawValue, 300, 760)
+            try await draw(SettingsView().environmentObject(engine), "settings-" + mode.rawValue, 704, 590)
         }
         NSApp.appearance = NSAppearance(named: .aqua)
         settings.appearance = .light

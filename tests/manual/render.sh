@@ -19,6 +19,8 @@ done
 swiftc -Onone -whole-module-optimization -target arm64-apple-macos14.0 -parse-as-library \
   -I Sources/Native -lcurl -lsqlite3 "$out/FeedTransfer.o" -o "$out/RenderReader" \
   "${sources[@]}" tests/manual/RenderReader.swift
+# A brand-new Mac with no older library.
+WIRESHADOWS_HOME="$out/fresh-profile" "$out/RenderReader"
 # A synthetic marker exercises the legacy welcome branch without a real library.
 touch "$out/AgentNewsBot/stories.sqlite"
 WIRESHADOWS_HOME="$out/new-profile" "$out/RenderReader"
