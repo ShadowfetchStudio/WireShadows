@@ -6,6 +6,26 @@ import SQLite3
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if args[1] == "reader-storage" {
+            let store = StoryStore(path: URL(fileURLWithPath: args[2]))
+            let original = "left\0right"
+            let echoed = try store.withDB { db in try store.run(db, "SELECT ?", [original]) }
+            let interrupted = try await Task.detached {
+                do {
+                    try store.withDB(readOnly: true) { db in
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        _ = try store.run(db, """
+                            WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq WHERE x<1000000)
+                            SELECT sum(x) FROM seq
+                            """)
+                    }
+                    return false
+                } catch is CancellationError { return true }
+            }.value
+            let usable = try store.withDB { db in try store.run(db, "SELECT 1") }
+            try output(["nul": echoed == [[original]], "cancelled": interrupted, "reopened": usable == [["1"]]])
+            return
+        }
         if args[1] == "source-inventory" {
             let rows = FeedRegistry.builtIns.map { [$0.desk.title, $0.rss ? "RSS" : "Data", $0.name, $0.address] }
             try output(["sources": rows])

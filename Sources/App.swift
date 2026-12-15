@@ -124,7 +124,8 @@ private struct MenuStatus: View {
 }
 
 private struct ReaderCommands: Commands {
-    @FocusedObject private var reader: ReaderModel?
+    @FocusedObject private var focusedReader: ReaderModel?
+    private var reader: ReaderModel? { focusedReader?.panel == nil ? focusedReader : nil }
 
     var body: some Commands {
         CommandGroup(after: .saveItem) {

@@ -1,11 +1,11 @@
 import SwiftUI
 import AppKit
 
-private struct LibraryItem: Identifiable {
+private struct LibraryItem: Identifiable, Sendable {
     let id: String, title: String, source: String, status: String
     let bookmarked: Bool, priority: Int, merged: Bool
 }
-private struct LibraryPreference: Identifiable {
+private struct LibraryPreference: Identifiable, Sendable {
     let kind: String, name: String, filters: [String: String]
     var id: String { kind + ":" + name }
 }
@@ -27,7 +27,9 @@ struct LibraryView: View {
     @State private var showWatchTools = false
     @State private var watchName = ""
     @State private var message = ""
-    @State private var busy = false
+    @State private var subscribing = false
+    @State private var loading = false
+    private var busy: Bool { loading || subscribing }
     @State private var offset = 0
     @State private var nextOffset: Int?
     @State private var refresh = 0
@@ -48,7 +50,11 @@ struct LibraryView: View {
         ["q": q, "entity": entity, "source": source, "desk": desk, "provider": provider, "status": status,
          "sort": sort, "bookmarked": bookmarked ? "true" : "false", "include_muted": includeMuted ? "true" : "false", "include_merged": includeMerged ? "true" : "false"]
     }
-    private var filterKey: String { filters.keys.sorted().map { $0 + "=" + filters[$0]! }.joined(separator: "|") }
+    private struct Request: Equatable {
+        let filters: [String: String]
+        let offset: Int
+        let refresh: Int
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -144,8 +150,8 @@ struct LibraryView: View {
             }
         }.padding(20).frame(minWidth: 1000, minHeight: 650)
         .sheet(isPresented:$showAlerts) { AlertsView(store:store) }
-        .onChange(of: filterKey) { _, _ in offset = 0 }
-        .task(id: filterKey + ":\(offset):\(refresh)") { await load() }
+        .onChange(of: filters) { _, _ in offset = 0 }
+        .task(id: Request(filters: filters, offset: offset, refresh: refresh)) { await load() }
         .sheet(item: Binding(get: { editorID.map { EditorSelection(id: $0) } }, set: { editorID = $0?.id }), onDismiss: { refresh += 1 }) { item in
             EditorialView(store: store, storyID: item.id) { refresh += 1 }
         }
@@ -158,11 +164,11 @@ struct LibraryView: View {
     private struct EditorSelection: Identifiable { let id: String }
     private func enableAlerts() {
         guard !busy else { return }
-        busy=true
+        subscribing = true
         let name=watchName.trimmingCharacters(in:.whitespacesAndNewlines)
         let values=filters.filter { AlertSchema.filterKeys.contains($0.key) }, db=store
         Task {
-            defer { busy=false }
+            defer { subscribing = false }
             do {
                 try await Task.detached {
                     let subscriptions=try db.alerts()["subscriptions"] as? [[String:Any]] ?? []
@@ -179,33 +185,53 @@ struct LibraryView: View {
         sort = values["sort"] ?? "recent"; bookmarked = values["bookmarked"] == "true"; includeMuted = values["include_muted"] == "true"; includeMerged = values["include_merged"] == "true"
     }
     private func load() async {
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
         do {
-            try await Task.sleep(nanoseconds: 200_000_000)
-            busy = true; defer { busy = false }
+            try await Task.sleep(for: .milliseconds(200))
             let query = filters.merging(["offset": String(offset)]) { _, new in new }
-            let data = try await Task.detached { try JSONSerialization.data(withJSONObject: ["page": store.library(query), "settings": store.librarySettings()]) }.value
-            try Task.checkCancellation()
-            let value = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-            let page = value["page"] as! [String: Any]
-            rows = (page["stories"] as? [[String: Any]] ?? []).map { row in
-                let editorial = row["editorial"] as? [String: Any] ?? [:]
-                return LibraryItem(id: row["id"] as? String ?? "", title: row["title"] as? String ?? "", source: row["source"] as? String ?? "",
-                    status: editorial["status"] as? String ?? "unreviewed", bookmarked: editorial["bookmarked"] as? Bool ?? false,
-                    priority: row["review_priority"] as? Int ?? 0, merged: row["merged_into"] != nil)
+            let worker = Task.detached(priority: .userInitiated) { [store] in
+                let page = try store.library(query)
+                try Task.checkCancellation()
+                let items = (page["stories"] as? [[String: Any]] ?? []).map { row in
+                    let editorial = row["editorial"] as? [String: Any] ?? [:]
+                    return LibraryItem(id: row["id"] as? String ?? "", title: row["title"] as? String ?? "",
+                        source: row["source"] as? String ?? "", status: editorial["status"] as? String ?? "unreviewed",
+                        bookmarked: editorial["bookmarked"] as? Bool ?? false, priority: row["review_priority"] as? Int ?? 0,
+                        merged: row["merged_into"] != nil)
+                }
+                let settings = try store.librarySettings()
+                let preferences = (settings["preferences"] as? [[String: Any]] ?? []).map {
+                    LibraryPreference(kind: $0["kind"] as? String ?? "", name: $0["name"] as? String ?? "",
+                                      filters: $0["value"] as? [String: String] ?? [:])
+                }
+                return (items, page["next_offset"] as? Int, preferences)
             }
+            let result = try await withTaskCancellationHandler {
+                try await worker.value
+            } onCancel: { worker.cancel() }
+            try Task.checkCancellation()
+            if result.0.isEmpty, offset > 0 { offset = max(0, offset - 50); return }
+            (rows, nextOffset, preferences) = result
             if let selected, !rows.contains(where: { $0.id == selected }) { self.selected = nil }
-            nextOffset = page["next_offset"] as? Int
-            preferences = ((value["settings"] as? [String: Any])?["preferences"] as? [[String: Any]] ?? []).map { LibraryPreference(kind: $0["kind"] as? String ?? "", name: $0["name"] as? String ?? "", filters: $0["value"] as? [String: String] ?? [:]) }
             message = rows.isEmpty ? "No retained stories match these filters." : ""
-        } catch is CancellationError {} catch { message = "Could not load the library: \(error.localizedDescription)" }
+        } catch is CancellationError { return }
+        catch {
+            guard !Task.isCancelled else { return }
+            rows = []
+            selected = nil
+            nextOffset = nil
+            message = "Couldn’t load the library. Check your filters and storage, then retry."
+        }
     }
     private func preference(kind: String, name: String, value: Any) {
         let db = store
-        let encodedValue = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+        guard let encodedValue = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+        else { message = "Could not encode this preference."; return }
         Task {
             do {
                 try await Task.detached {
-                    let decoded: Any = encodedValue.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) } ?? NSNull()
+                    let decoded = try JSONSerialization.jsonObject(with: encodedValue, options: [.fragmentsAllowed])
                     _ = try db.librarySettings(kind: kind, name: name, value: decoded, write: true)
                 }.value
                 refresh += 1
@@ -234,7 +260,8 @@ struct EditorialView: View {
     @State private var loaded = false
     @State private var confirmGenerate = false
     @State private var pendingDiscard: String?
-    @State private var savedFingerprint = ""
+    @State private var savedNotes = ""
+    @State private var savedBookmark = false
     @State private var summary = ""
     @State private var sourceURLs: [String] = []
     @State private var groupingDetails = ""
@@ -244,18 +271,17 @@ struct EditorialView: View {
     @State private var xWeightedLength: Int?
     @State private var xValid = true
     @State private var copiedField: String?
-    private var fingerprint: String {
-        let value: [String: Any] = ["notes": notes, "status": status, "bookmarked": bookmarked, "drafts": drafts]
-        return (try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    private var dirty: Bool {
+        loaded && (notes != savedNotes || bookmarked != savedBookmark || status != savedStatus || drafts != savedDrafts)
     }
-    private var dirty: Bool { loaded && fingerprint != savedFingerprint }
+    private var canEdit: Bool { loaded && !retired && !busy }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text(title.isEmpty ? "Story editor" : title).font(.title3.bold()); Spacer(); Button("Done") { if dirty { pendingDiscard = "close" } else { dismiss() } } }
+            HStack { Text(title.isEmpty ? "Story editor" : title).font(.title3.bold()); Spacer(); Button("Done") { if dirty { pendingDiscard = "close" } else { dismiss() } }.disabled(busy) }
             HStack {
                 Text("Story revision \(revision) · draft version \(version)").font(.caption)
-                Toggle("Bookmark", isOn: $bookmarked).disabled(retired)
-                Picker("Whole-package state", selection: $status) { ForEach(LibraryModel.states.sorted(), id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.disabled(retired)
+                Toggle("Bookmark", isOn: $bookmarked).disabled(!canEdit)
+                Picker("Whole-package state", selection: $status) { ForEach(LibraryModel.states.sorted(), id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.disabled(!canEdit)
             }
             VStack(alignment: .leading, spacing: 5) {
                 Label("Approve platforms in their tabs. Package changes apply to all platforms. Nothing posts automatically.",
@@ -291,7 +317,7 @@ struct EditorialView: View {
                 ScrollView { StoryHistoryView(store: store, storyID: storyID, revision: revision).padding() }.tabItem { Text("History") }
                 VStack(alignment: .leading) {
                     Text("Research notes").font(.headline)
-                    TextEditor(text: $notes).writingSurface().accessibilityLabel("Research notes").disabled(retired)
+                    TextEditor(text: $notes).writingSurface().accessibilityLabel("Research notes").disabled(!canEdit)
                     ForEach(sources, id: \.self) { source in HStack { Text(source); Spacer(); Button("Mute in library") { mute(source) } } }
                 }.padding().tabItem { Text("Notes / sources") }
             }
@@ -300,13 +326,16 @@ struct EditorialView: View {
             if dirty { Text("Unsaved changes. The brief and exports contain the last saved version.").font(.callout).foregroundStyle(Theme.warning) }
             HStack {
                 Button("Reload saved version") { if dirty { pendingDiscard = "reload" } else { load() } }.disabled(busy)
-                Button(drafts.isEmpty ? "Generate draft templates" : "Regenerate templates…") { if drafts.isEmpty { save(generate: true) } else { confirmGenerate = true } }.disabled(retired || busy)
+                Button(drafts.isEmpty ? "Generate draft templates" : "Regenerate templates…") { if drafts.isEmpty { save(generate: true) } else { confirmGenerate = true } }.disabled(!canEdit || dirty)
+                    .help(dirty ? "Save your changes before generating templates." : "Create drafts from the current revision.")
                 Spacer()
                 Button("Export saved research package") { exportPackage() }.disabled(!loaded || retired || busy)
-                Button("Save changes") { save(generate: false) }.buttonStyle(.borderedProminent).disabled(!loaded || retired || busy)
+                Button("Save Changes") { save(generate: false) }
+                    .buttonStyle(.borderedProminent).keyboardShortcut("s", modifiers: .command)
+                    .disabled(!canEdit || !dirty)
             }
         }.padding(20).frame(minWidth: 850, minHeight: 660)
-        .onAppear { load() }
+        .onAppear { if !loaded && !busy { load() } }
         .task(id: drafts["x_post"] ?? "") {
             let text = drafts["x_post"] ?? ""
             if text.isEmpty { xWeightedLength = 0; xValid = true; return }
@@ -315,6 +344,7 @@ struct EditorialView: View {
                 guard let m = try? XText.request(["op": "measure", "text": text]) else { return nil }
                 return (m["weightedLength"] as? Int ?? 0, m["valid"] as? Bool ?? false)
             }.value
+            guard !Task.isCancelled, text == drafts["x_post"] else { return }
             if let result {
                 xWeightedLength = result.0
                 xValid = result.1
@@ -323,7 +353,7 @@ struct EditorialView: View {
                 xValid = false
             }
         }
-        .interactiveDismissDisabled(dirty)
+        .interactiveDismissDisabled(dirty || busy)
         .confirmationDialog("Discard unsaved changes?", isPresented: Binding(get: { pendingDiscard != nil }, set: { if !$0 { pendingDiscard = nil } })) {
             Button("Discard changes", role: .destructive) {
                 let action = pendingDiscard; pendingDiscard = nil
@@ -375,7 +405,7 @@ struct EditorialView: View {
                     .foregroundStyle(overLimit ? Theme.danger : .secondary)
             }
             if let second { Text("Description").font(.headline); TextEditor(text: Binding(get: { drafts[second] ?? "" }, set: { drafts[second] = $0 })).writingSurface().accessibilityLabel("YouTube description") }
-        }.padding().disabled(retired)
+        }.padding().disabled(!canEdit)
     }
     private func apply(_ row: [String: Any], brief: [String: Any]?, repairReason: String?) {
         let state = row["editorial"] as? [String: Any] ?? [:]
@@ -400,7 +430,8 @@ struct EditorialView: View {
             savedBrief = brief
         } else { savedBrief = nil }
         loaded = true
-        savedFingerprint = fingerprint
+        savedNotes = notes
+        savedBookmark = bookmarked
     }
     private func hydrate(_ rowData: Data) async throws -> ([String: Any], [String: Any]?, String?) {
         let db = store, sid = storyID
@@ -430,6 +461,7 @@ struct EditorialView: View {
         }
     }
     private func save(generate: Bool, platform: String? = nil, decision: String? = nil) {
+        guard canEdit, !generate || !dirty else { return }
         var change: [String: Any] = ["expected_revision": revision, "expected_editorial_version": version, "bookmarked": bookmarked, "notes": notes]
         if generate { change["generate"] = true }
         else {
@@ -438,7 +470,9 @@ struct EditorialView: View {
             let patch = Dictionary(uniqueKeysWithValues: LibraryModel.fields.keys.filter { (drafts[$0] ?? "") != (savedDrafts[$0] ?? "") }.map { ($0, drafts[$0] ?? "") })
             if !patch.isEmpty { change["draft_patch"] = patch }
         }
-        guard let changeData = try? JSONSerialization.data(withJSONObject: change) else { return }
+        guard let changeData = try? JSONSerialization.data(withJSONObject: change) else {
+            message = "Could not prepare your edits for saving."; return
+        }
         let db = store, sid = storyID
         busy = true
         Task {

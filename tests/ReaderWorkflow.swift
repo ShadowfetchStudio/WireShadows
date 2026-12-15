@@ -54,13 +54,21 @@ enum ReaderWorkflow {
         let selected = model.selection
         // A corrupt payload on page two must not relabel page one or discard selection.
         let store = model.engine.stories
-        _ = try store.withDB { db in
+        let saved = try store.withDB { db in
+            let payload = try store.run(db, "SELECT payload FROM stories WHERE id='story-00050'")[0][0]
             try store.run(db, "UPDATE stories SET payload='broken' WHERE id='story-00050'")
+            return payload
         }
         model.changePage(forward: true)
         try await settle { !model.loading }
         output["survivedFailure"] = model.page == 1 && model.selection == selected &&
             !model.problem.isEmpty && model.items.first?.id == "story-00000"
+        _ = try store.withDB { db in
+            try store.run(db, "UPDATE stories SET payload=? WHERE id='story-00050'", [saved])
+        }
+        model.retryLoad()
+        try await settle { !model.loading }
+        output["retried"] = model.problem.isEmpty && model.page == 2 && model.selection == "story-00050"
         return output
     }
 

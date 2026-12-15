@@ -59,6 +59,7 @@ final class StoryStore: @unchecked Sendable {
 
     func withDB<T>(readOnly: Bool = false, _ work: (OpaquePointer) throws -> T) throws -> T {
         lock.lock(); defer { lock.unlock() }
+        if readOnly { try Task.checkCancellation() }
         if !FileManager.default.fileExists(atPath: path.path) { initialized = false }
         do { try AppPaths.prepareDatabase(path) } catch { throw Failure.database }
         var handle: OpaquePointer?
@@ -101,6 +102,12 @@ final class StoryStore: @unchecked Sendable {
                 initialized = true
             } catch { _ = try? run(db, "ROLLBACK"); throw error }
         }
+        // An obsolete search must yield the shared store to the next reader or writer.
+        // Only install this hook after migrations, and never interrupt a write.
+        if readOnly {
+            try Task.checkCancellation()
+            sqlite3_progress_handler(db, 1000, { _ in Task.isCancelled ? 1 : 0 }, nil)
+        }
         try run(db, readOnly ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE")
         do {
             let value = try work(db)
@@ -115,14 +122,25 @@ final class StoryStore: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         for (i, value) in values.enumerated() {
             // Bind the full UTF-8 length: an embedded NUL must not truncate an ID or query.
-            sqlite3_bind_text(stmt, Int32(i+1), value, Int32(value.utf8.count), unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            guard let length = Int32(exactly: value.utf8.count),
+                  sqlite3_bind_text(stmt, Int32(i+1), value, length,
+                                    unsafeBitCast(-1, to: sqlite3_destructor_type.self)) == SQLITE_OK
+            else { throw Failure.database }
         }
         var rows: [[String]] = []
         while true {
             let status = sqlite3_step(stmt)
             if status == SQLITE_DONE { return rows }
+            if status == SQLITE_INTERRUPT && Task.isCancelled { throw CancellationError() }
             guard status == SQLITE_ROW else { throw Failure.database }
-            rows.append((0..<sqlite3_column_count(stmt)).map { sqlite3_column_text(stmt, $0).map { String(cString: $0) } ?? "" })
+            rows.append(try (0..<sqlite3_column_count(stmt)).map { index in
+                if sqlite3_column_type(stmt, index) == SQLITE_NULL { return "" }
+                guard let bytes = sqlite3_column_text(stmt, index) else { throw Failure.database }
+                let count = Int(sqlite3_column_bytes(stmt, index))
+                guard let value = String(bytes: UnsafeBufferPointer(start: bytes, count: count), encoding: .utf8)
+                else { throw Failure.database }
+                return value
+            })
         }
     }
     func encode(_ value: Any) throws -> String {

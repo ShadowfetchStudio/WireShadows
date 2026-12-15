@@ -104,7 +104,8 @@ struct ReaderItem: Identifiable, Sendable {
 
     init(row: [String], store: StoryStore) throws {
         let story = try store.decode(row[0])
-        guard let sid = story["id"] as? String, !sid.isEmpty, let instant = Double(row[7]) else {
+        guard let sid = story["id"] as? String, !sid.isEmpty, sid == row[9],
+              let instant = Double(row[7]), instant.isFinite else {
             throw StoryStore.Failure.database
         }
         // Decode even unsafe historical URLs as plain evidence. All actions revalidate.
@@ -282,7 +283,7 @@ extension StoryStore {
             let ordering = query.sort == .latest ? "" : group + ","
             let rows = try run(db, """
                 SELECT s.payload,json_extract(e.payload,'$.version'),json_extract(e.payload,'$.bookmarked'),
-                       r.read_revision,r.read_at,r.followed_at,r.follow_seen_seq,printf('%!.17g',c.sort_at),\(group)
+                       r.read_revision,r.read_at,r.followed_at,r.follow_seen_seq,printf('%!.17g',c.sort_at),\(group),c.story_id
                   FROM reader_catalog c JOIN stories s ON s.id=c.story_id
                   LEFT JOIN editorial e ON e.story_id=c.story_id
                   LEFT JOIN reader_story_state r ON r.story_id=c.story_id

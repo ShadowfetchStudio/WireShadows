@@ -92,3 +92,8 @@ def test_reader_keyboard_restoration_and_inspector_logic(swift_harness):
     assert result["starter_desks"] == starter and result["fresh_default_desks"] == starter
     assert result["sizes"] == [18, 19, 20, 21, 22, 23, 24, 24, 24, 24, 17, 16, 15, 14, 13, 13, 13, 13]
     assert result["persisted_size"] == 13
+
+
+def test_cancelled_read_releases_store_and_text_round_trips(swift_harness, tmp_path):
+    result = swift(swift_harness, "reader-storage", tmp_path / "stories.sqlite")
+    assert result == {"nul": True, "cancelled": True, "reopened": True}

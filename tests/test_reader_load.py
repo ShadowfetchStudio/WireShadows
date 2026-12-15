@@ -78,4 +78,15 @@ def test_reader_page_boundaries_and_filter_position(tmp_path, swift_harness):
     assert result["previousPage"] == "story-00049", result
     assert result["afterRead"] == "story-00018", result
     assert result["final"] == "story-00104" and result["page"] == 3, result
+    assert result["retried"], result
     assert result["atEnd"] and result["reset"] and result["survivedFailure"], result
+
+
+def test_mismatched_payload_cannot_redirect_reader_actions(tmp_path, reader):
+    path = tmp_path / "stories.sqlite"
+    seed(path, count=2)
+    assert len(reader(path)["items"]) == 2
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE stories SET payload=(SELECT payload FROM stories WHERE id='story-00001') "
+                   "WHERE id='story-00000'")
+    assert reader(path) == {"error": "storage"}
