@@ -10,7 +10,7 @@ The compatibility suite exercises native ingestion, grouping, corrections, sourc
 
 ## Packaged application checks
 
-The complete run with `WIRE_LOAD_TEST=1`, `WIRE_LEGACY_TEST=1` and the bundled helpers passed 524 tests. A second checkout and a source archive without Git metadata both built and passed strict signature verification. The compiled code before its signing data and the 25 static resources matched. Separate builds carry their own build time and signature. The ZIP preserved the signed executable byte for byte. Independent checkouts produced identical source archives.
+The complete run with `WIRE_LOAD_TEST=1`, `WIRE_LEGACY_TEST=1` and the bundled helpers passed 528 tests. A second checkout and a source archive without Git metadata both built and passed strict signature verification. The compiled code before its signing data and the 25 static resources matched. Separate builds carry their own build time and signature. The ZIP preserved the signed executable byte for byte. Independent checkouts produced identical source archives.
 
 The ZIP was extracted and launched with a temporary home. The welcome screen allowed setting 13 desks and starting offline. The new journal passed SQLite integrity checks with zero stories, events or consumers. ⌘/ opened the guide and focused search from the welcome screen and reader. Tested digest preview, optional excerpts, closing and reopening Saved and the quiet-hour controls.
 

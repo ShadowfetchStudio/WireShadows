@@ -14,6 +14,14 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 If you used Agent News Bot, **choose Back Up Agent News Bot or Import Backup on first launch**. WireShadows uses a separate library and never imports in place. See [moving your research](docs/APPLICATION_RECOVERY.md) before starting fresh.
 
+### First launch
+
+[Download the latest release](https://github.com/ShadowfetchStudio/WireShadows/releases/latest). It requires an Apple Silicon Mac with macOS 14 or later.
+
+Downloaded builds are not yet notarized by Apple, so macOS blocks the first launch. Unzip, move WireShadows.app to Applications and open it. When macOS says it can't verify the app, click Done, then open System Settings → Privacy & Security and click Open Anyway next to WireShadows. After that it opens normally. Check the download first with `shasum -a 256 WireShadows-<version>-macos-arm64-<signing>.zip` against SHA256SUMS on the release page. Building from source skips this step.
+
+### Build from source
+
 From a source checkout with a native Apple Silicon Xcode toolchain and Python 3, run
 
 ```sh

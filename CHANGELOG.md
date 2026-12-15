@@ -1,12 +1,6 @@
 # Changes
 
-## Unreleased
-
-- Splitting a story imported from an older library now moves every membership record for the selected publishers. Later reports from those publishers stay with the separated story.
-- A failed digest, OPML or other private export no longer leaves a truncated file at the chosen name, so retrying with the same name works.
-- Redirects from built-in feeds now refuse the same special-purpose and private network ranges as custom feeds, including NAT64 and 6to4 forms of private addresses.
-
-## WireShadows 1.5.0
+## WireShadows 1.5.0 (2026-12-15)
 
 Local Apple Silicon build, based on Agent News Bot 1.4.0. API v1, the archival formats and the existing MIT license continue.
 
@@ -21,5 +15,8 @@ Local Apple Silicon build, based on Agent News Bot 1.4.0. API v1, the archival f
 - Added a review step for single and multiple story handoffs. Disabled automatic agent discovery and the loopback listener by default.
 - Reused grouping candidates during ingestion, moved snapshot export off the main thread and made failed saves retryable against the same batch.
 - Retired the Linux product, Intel and universal packaging. Kept the independent Python recovery helpers and cross-version fixtures.
+- Splitting a story imported from an older library now moves every membership record for the selected publishers. Later reports from those publishers stay with the separated story.
+- A failed digest, OPML or other private export no longer leaves a truncated file at the chosen name, so retrying with the same name works.
+- Redirects from built-in feeds now refuse the same special-purpose and private network ranges as custom feeds, including NAT64 and 6to4 forms of private addresses.
 
 See [local validation](docs/VALIDATION.md) for test scope and open checks. The previous project's [1.4.0 notes](docs/history/RELEASE_NOTES_1.4.0.md) are historical.
