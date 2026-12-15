@@ -56,5 +56,5 @@ def test_bundled_macos_helpers_run_standalone_if_built(tmp_path):
         script = resources / helper
         assert script.is_file()
         env = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin"}
-        proc = subprocess.run([sys.executable, str(script), "--help"], cwd=tmp_path, env=env, capture_output=True, text=True)
+        proc = subprocess.run([sys.executable, "-I", "-B", "-S", str(script), "--help"], cwd=tmp_path, env=env, capture_output=True, text=True)
         assert proc.returncode == 0, f"{helper} failed standalone: {proc.stderr}"

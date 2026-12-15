@@ -11,9 +11,10 @@ import stat
 import sys
 import time
 from datetime import datetime, timezone
-try:
+if __package__:
     from . import recovery
-except ImportError:
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import recovery
 
 FORMAT = 'agent-newsbot-application-backup'

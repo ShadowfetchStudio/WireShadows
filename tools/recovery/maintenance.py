@@ -17,10 +17,11 @@ import sys
 import time
 import uuid
 
-try:
+if __package__:
     from . import recovery
     from .retention import retention_state
-except ImportError:  # Packaged native-app helper, python3 maintenance.py
+else:  # Packaged helper in isolated Python mode.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import recovery
     from retention import retention_state
 
