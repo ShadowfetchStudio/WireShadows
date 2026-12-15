@@ -37,11 +37,22 @@ if [[ -d "$TARGET" ]] && pgrep -f "$TARGET/Contents/MacOS/$APP_NAME" >/dev/null 
   echo "Warning: replacing a running copy (--force). Relaunch $APP_NAME afterwards." >&2
 fi
 
-# Pick a signing identity: Apple Development for our team, else ad hoc.
-IDENTITY="-"
-if security find-identity -v -p codesigning 2>/dev/null | grep "Apple Development" | grep -q "$TEAM_ID"; then
-  IDENTITY="$(security find-identity -v -p codesigning | grep "Apple Development" | grep "$TEAM_ID" | head -1 | sed -E 's/^ *[0-9]+\) ([0-9A-F]{40}) .*/\1/')"
-fi
+# Pick a signing identity: a valid Apple Development certificate whose
+# organizational unit is our team, else ad hoc.
+find_identity() {
+  local valid hash pem
+  valid="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2}')"
+  [[ -n "$valid" ]] || return 0
+  while read -r hash; do
+    pem="$(security find-certificate -a -Z -p -c "Apple Development" 2>/dev/null |
+      awk -v h="$hash" '/^SHA-1 hash:/ {on = ($3 == h)} on && /BEGIN CERTIFICATE/ {p=1} p {print} /END CERTIFICATE/ {p=0}')"
+    if [[ -n "$pem" ]] && openssl x509 -noout -subject <<<"$pem" 2>/dev/null | grep -q "OU *= *$TEAM_ID"; then
+      echo "$hash"; return 0
+    fi
+  done <<<"$valid"
+}
+IDENTITY="$(find_identity)"
+IDENTITY="${IDENTITY:--}"
 
 BUILD_ROOT="${BUILD_ROOT:-$(mktemp -d "${TMPDIR:-/tmp}/wireshadows-install.XXXXXX")}"
 echo "==> Building Release into $BUILD_ROOT"
