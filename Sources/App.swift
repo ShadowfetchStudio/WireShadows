@@ -12,6 +12,7 @@ struct WireShadowsApp: App {
     @Environment(\.openWindow) private var openWindow
 
     init() {
+        NoticeRouter.shared.install()
         NSApplication.shared.appearance = SettingsStore.shared.appearance.nsAppearance
     }
 
@@ -27,6 +28,16 @@ struct WireShadowsApp: App {
             .preferredColorScheme(settings.appearance.colorScheme)
             .frame(minWidth: 920, minHeight: 620)
             .onAppear { NSApplication.shared.appearance = settings.appearance.nsAppearance }
+            .onChange(of: session.reader != nil, initial: true) {
+                guard let reader = session.reader else { return }
+                let open = openWindow
+                NoticeRouter.shared.connect { [weak reader] in
+                    guard let reader, reader.engine.settings.notices.enabled else { return }
+                    open(id: "desk")
+                    NSApp.activate(ignoringOtherApps: true)
+                    reader.openInbox()
+                }
+            }
             .onChange(of: settings.appearance) {
                 NSApplication.shared.appearance = settings.appearance.nsAppearance
             }

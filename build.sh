@@ -93,7 +93,7 @@ swiftc \
   -I "$SRC/Native" "$BUILD/FeedTransfer.o" -lcurl \
   -parse-as-library \
   -framework SwiftUI -framework AppKit -framework Foundation -framework Combine \
-  -framework CryptoKit -framework Security -framework Network -framework JavaScriptCore \
+  -framework CryptoKit -framework Security -framework Network -framework JavaScriptCore -framework UserNotifications \
   -lsqlite3 -o "$APP_DIR/Contents/MacOS/$BIN_NAME" "$SRC"/*.swift
 [[ "$(lipo -archs "$APP_DIR/Contents/MacOS/$BIN_NAME")" == arm64 ]]
 chmod +x "$APP_DIR/Contents/MacOS/$BIN_NAME"

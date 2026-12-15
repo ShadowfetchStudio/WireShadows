@@ -35,6 +35,8 @@ struct SettingsView: View {
                 .tabItem { Label("Reading", systemImage: "textformat.size") }
             desksTab
                 .tabItem { Label("Desks", systemImage: "newspaper") }
+            NotificationPreferences(settings: settings, notices: engine.notices)
+                .tabItem { Label("Alerts", systemImage: "bell") }
             privacyTab
                 .tabItem { Label("Privacy & Storage", systemImage: "internaldrive") }
             VStack(spacing: 0) {

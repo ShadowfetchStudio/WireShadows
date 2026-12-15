@@ -93,7 +93,12 @@ final class NewsEngine: ObservableObject {
     private var lastAutoRefreshConfig: (enabled: Bool, minutes: Int)?
     @Published var skillInstallMessage = ""
 
-    func libraryChanged() { libraryRevision &+= 1 }
+    lazy var notices = ReaderNotices(settings: settings, journal: stories, destination: MacNoticeDelivery())
+
+    func libraryChanged() {
+        libraryRevision &+= 1
+        if settings.notices.enabled && !isRestoring { notices.changed() }
+    }
 
     private func recomputeCaches() {
         var ids: [Desk: Set<String>] = [:]
@@ -144,6 +149,7 @@ final class NewsEngine: ObservableObject {
         Task {
             await restoreSnapshot()
             isRestoring = false
+            if settings.notices.enabled { notices.changed() }
             applyBridgeSettings()
             configureAutomaticRefresh()
             if settings.agentsEnabled { await refreshAgents() }

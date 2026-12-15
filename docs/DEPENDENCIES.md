@@ -2,7 +2,7 @@
 
 ## Mac application
 
-The reader uses SwiftUI and AppKit with Apple’s Foundation, Combine, Security, CryptoKit, Network and JavaScriptCore frameworks, system SQLite and system libcurl. The small custom-feed adapter in `Sources/Native` calls libcurl from Swift. The executable targets `arm64-apple-macos14.0`. There is no embedded browser, Python service, Node runtime, external package manager or cloud SDK in the application.
+The reader uses SwiftUI and AppKit with Apple’s Foundation, Combine, Security, CryptoKit, Network, UserNotifications and JavaScriptCore frameworks, system SQLite and system libcurl. The small custom-feed adapter in `Sources/Native` calls libcurl from Swift. The executable targets `arm64-apple-macos14.0`. There is no embedded browser, Python service, Node runtime, external package manager or cloud SDK in the application.
 
 The [text parser build](../tools/twitter-text/README.md) produces the pinned JavaScript used for weighted X draft lengths. The checked-in parser runs locally under JavaScriptCore. The release includes these notices.
 

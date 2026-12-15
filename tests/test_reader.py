@@ -34,6 +34,13 @@ def test_engine_retries_exact_batch_after_later_network_failure(tmp_path, swift_
     assert all(result.values()), result
 
 
+def test_local_notification_privacy_quiet_hours_cursors_and_routing(tmp_path, swift_harness):
+    env = dict(os.environ, WIRESHADOWS_HOME=str(tmp_path / "notice-workflow"),
+               CFFIXED_USER_HOME=str(tmp_path), HOME=str(tmp_path))
+    result = json.loads(subprocess.check_output([swift_harness, "notice-workflow"], env=env, timeout=35))
+    assert len(result) >= 18 and all(result.values()), result
+
+
 def test_offline_launch_reader_navigation_and_reopen(tmp_path, swift_harness):
     home = tmp_path / "reader-workflow"
     seed_reader.seed(home)

@@ -18,6 +18,7 @@ The compatibility suite exercises native ingestion, grouping, corrections, sourc
 - Compiled the original 1.4.0 Mac writers directly from revision `5cbbec4`. The packaged helpers backed up and imported their synthetic journal, linked snapshot pair, source-health and seen databases. Two revisions and two source memberships, a bookmark, an approved X draft, saved filters and matching alerts survived. The consumer kept cursor 1, advanced one generation and released its old worker lease. The original journal and exports remained byte-identical.
 - Tested agent handoff messages against a loopback server. The reviewed eight-story prompt arrived once and excluded private notes. Changing agent configuration prevented the handoff. No installed model or publishing workflow received a test message.
 - Tested OPML round trips, duplicate and unsupported feed filtering, malformed input, size limits and paused import. Rendered the preview, help and digest views with synthetic data. The reader test exported the first ten of twelve stories, matched one filtered search result, withheld notes, verified private file permissions and rejected replacement.
+- Tested local notifications with a synthetic destination and a real SQLite journal. Covered opt-in, denied and revoked permissions, quiet hours crossing midnight, repeated changes, restart, failed delivery, cancellation, count-only content and opening the inbox without displacing an editor. No operating system prompt or banner was triggered.
 - Ran one isolated native refresh limited to BBC, NPR and Ars Technica, using a 48-hour lookback and five rows per desk. Breaking and Tech each displayed five stories. An offline reopen carried all ten and retained the bookmark, with ten journal events and no consumers. This smoke check stored its data only in a private test profile.
 - Limited live checks during development returned 20 Federal Reserve items through both the built-in and public clients. The built-in NASA feed returned ten. The public client refused its redirect. This is a dated spot check. The 56-entry inventory test checks configured addresses, not live availability.
 
@@ -40,7 +41,7 @@ The separate ingestion harness processes 200 new reports, 200 more, the same 200
 
 ## Remaining checks
 
-- Independent macOS 14 runtime, full VoiceOver walkthrough, long-running refresh, sleep/wake and field tests on other hardware.
+- Independent macOS 14 runtime, full VoiceOver walkthrough, live Notification Center delivery, long-running refresh, sleep/wake and field tests on other hardware.
 - Live Hermes, OpenClaw and authenticated World Monitor services with owner-provided configurations. The tests use controlled endpoints and synthetic credentials.
 - A real, private library migration and reconciliation with any external agent inboxes. Tests never use a personal library.
 - Individual publisher permissions and availability for each intended use. See [source inventory](DATA_RIGHTS.md).

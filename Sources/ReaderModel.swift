@@ -130,6 +130,7 @@ final class ReaderModel: ObservableObject {
     private var toastTask: Task<Void, Never>?
     private var markTask: Task<Void, Never>?
     private var request = 0
+    private var requestedInbox = false
 
     var selected: ReaderItem? { items.first { $0.id == selection } }
     var current: Bool { section.current || (section == .search && filters.currentOnly) }
@@ -175,6 +176,13 @@ final class ReaderModel: ObservableObject {
     func showUpdates() {
         navigate(.following)
         filters.onlyUpdates = true
+    }
+
+    func openInbox() {
+        // A notification click must never dismiss an editor or another sheet.
+        guard panel == nil else { return }
+        requestedInbox = true
+        if !engine.isRestoring { reload() }
     }
 
     func showDigest() {
@@ -227,9 +235,14 @@ final class ReaderModel: ObservableObject {
                 self.counts = totals
                 self.next = result.next
                 if !self.items.contains(where: { $0.id == self.selection }) { self.selection = self.items.first?.id }
+                if self.requestedInbox {
+                    self.requestedInbox = false
+                    if self.panel == nil { self.panel = .alerts }
+                }
             } catch is CancellationError { return }
             catch {
                 guard let self, self.request == token else { return }
+                self.requestedInbox = false
                 self.loading = false
                 self.problem = "Couldn’t load the library. Check Operations, then retry."
             }

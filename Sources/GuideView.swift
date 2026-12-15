@@ -56,6 +56,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
                 ("Make a reading digest", "Filter a page in Today, Saved, Following or Search, then open Reading Digest. Pick the number of stories and optionally include source excerpts. Preview before saving text or copying. No agent is involved."),
                 ("Edit the current revision", "Press ⇧⌘E to open notes, the brief, revision history and draft tools. Review each source. Approval records your own editorial decision. Evidence changes can require renewed review."),
                 ("Watch a search", "In Research Library, choose filters, give them a name and select Watch for changes. Alerts shows future matches. Marking an alert seen does not approve a draft or acknowledge an agent event."),
+                ("Choose local notifications", "In Settings → Alerts, opt in to counts of future matches and followed story changes. Quiet hours use local time. WireShadows checks for outstanding changes on the next library update outside those hours. No message contains headlines or watch names."),
                 ("Repair a group", "In Reports choose Repair Grouping. Review the source links and explain a merge or split before applying it. Include merged history in Research Library to see retired notes and drafts."),
                 ("Export carefully", "Export packages can contain private notes and source evidence. Keep the original links. Check publisher terms before sharing or republishing material.")
             ]

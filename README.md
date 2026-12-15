@@ -45,6 +45,8 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 
 **Today** shows the latest committed feed. Offline and partial refreshes can carry earlier stories forward. Check the freshness label or **Operations** for gaps. **Saved**, **Following** and **Search** use the durable journal. WireShadows retains attributed excerpts and links. Full articles open at the publisher.
 
+**Settings → Alerts** can show local notifications for new saved search matches and followed story updates. They start off and contain only counts. Quiet hours default to 10 pm through 7 am local time.
+
 ## Keyboard
 
 | Action | Shortcut |

@@ -25,6 +25,14 @@ Subscriptions, inbox read positions and their clock are private journal data, in
 
 Inbox metadata grows with matched stories, not with repeated revisions of the same story. There is no automatic inbox deletion or backfill. Removing an unused subscription clears its inbox metadata; overall journal/storage policies remain separate. Reading an old backup can restore earlier unread/seen state just as it can restore earlier agent checkpoints. Reconnect with the restored service's new bridge credential and reload subscription versions; versions are not a global clock across independent/restored journals. All writers to an alerts-enabled journal must run this release: older writers cannot generate these notifications.
 
+## Mac notifications
+
+The inbox and Following work with notifications off. To get a local count while WireShadows runs, turn on notifications under **Settings → Alerts**. Your Mac asks for permission at that point. If permission is denied, check **System Settings → Notifications → WireShadows** and turn the option on again in WireShadows. The app uses [Apple’s notification permission API](https://developer.apple.com/documentation/usernotifications/asking-permission-to-use-notifications) and [local delivery](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app).
+
+Only future changes qualify. The app combines unseen saved-search matches for enabled watch versions and unseen followed story revisions into a single count summary. A story can count in both groups or match more than one watch. Consecutive changes to the same story during quiet hours count once per watch and once in Following. The summary contains no headline, watch name, URL or sound. System settings control banner presentation. Clicking opens Alerts, unless you’re already working in a sheet. It never marks an item seen.
+
+Quiet hours use your Mac’s local clock. They default to 22:00 through 07:00. WireShadows checks outstanding changes at the next library update or launch outside the interval. It runs no extra polling task. If submitting the summary fails, eligible updates remain available for a later retry. Turning notifications off clears WireShadows’ pending and delivered summary. Enabling again starts at the current journal position. The setting and position are local to the library and excluded from imports.
+
 ## Authenticated API
 
 Capability: `saved_search_alerts: 1`. Route: `GET` or `POST /v1/library/alerts`.

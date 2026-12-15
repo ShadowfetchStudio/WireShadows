@@ -13,6 +13,10 @@ import Security
             try output(try await RefreshWorkflow.run())
             return
         }
+        if args[1] == "notice-workflow" {
+            try output(try await NotificationWorkflow.run())
+            return
+        }
         if ["feed-fixture", "feed-settings", "feed-urls", "feed-list"].contains(args[1]) {
             try output(try await FeedWorkflow.run(args))
             return

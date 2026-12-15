@@ -95,6 +95,7 @@ struct RenderReader {
         try await draw(BackupView(), "backup", 520, 420)
         try await draw(BackupView { _, _ in }, "legacy", 520, 420)
         try await draw(GuideDetail(topic: .start), "guide", 620, 640)
+        try await draw(NotificationPreferences(settings: settings, notices: engine.notices), "notifications", 704, 520)
         try await draw(DigestView(digest: ReadingDigest(section: .today, page: 1, items: reader.items)), "digest", 690, 528)
         // No discovery or connection. Inspect the review sheet without sending.
         settings.agentsEnabled = true
