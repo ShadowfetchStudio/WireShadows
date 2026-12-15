@@ -58,7 +58,7 @@ struct WireShadowsApp: App {
                 Button("WireShadows Help") {
                     openWindow(id: "guide")
                     NSApp.activate(ignoringOtherApps: true)
-                }.keyboardShortcut("?", modifiers: .command)
+                }.keyboardShortcut("/", modifiers: .command)
             }
         }
 

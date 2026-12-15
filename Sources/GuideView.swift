@@ -87,7 +87,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
                 ("Mark read or unread", "⇧⌘U"), ("Follow or unfollow", "⇧⌘L"), ("Research Library", "⌘L"),
                 ("Reading Digest", "⇧⌘D"), ("Edit Story and Drafts", "⇧⌘E"),
                 ("Copy X draft", "⇧⌘C"), ("Review Hermes handoff", "⇧⌘H"),
-                ("Settings", "⌘,"), ("Reopen WireShadows", "⌘N"), ("Help", "⌘?")
+                ("Settings", "⌘,"), ("Reopen WireShadows", "⌘N"), ("Help", "⌘/")
             ]
         }
     }
@@ -116,12 +116,14 @@ enum GuideTopic: String, Identifiable, CaseIterable {
 struct GuideView: View {
     @State private var selection: GuideTopic? = .start
     @State private var search = ""
+    @FocusState private var focusSearch: Bool
 
     var body: some View {
         let matches = GuideTopic.allCases.filter { $0.matches(search) }
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Find a topic", text: $search).textFieldStyle(.roundedBorder).padding(12)
+                TextField("Find a topic", text: $search)
+                    .focused($focusSearch).textFieldStyle(.roundedBorder).padding(12)
                 List(matches, selection: $selection) { topic in
                     Label(topic.rawValue, systemImage: topic.symbol).tag(topic)
                 }.listStyle(.sidebar)
@@ -138,6 +140,7 @@ struct GuideView: View {
                 .background(Color(nsColor: .textBackgroundColor))
         }
         .frame(minWidth: 700, minHeight: 460)
+        .onAppear { focusSearch = true }
         .onChange(of: search) {
             if !matches.contains(where: { $0 == selection }) { selection = matches.first }
         }

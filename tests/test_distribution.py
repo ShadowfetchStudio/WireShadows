@@ -53,6 +53,9 @@ def test_vendored_parser_and_app_version_are_consistent():
 
 def test_help_only_uses_bundled_local_references():
     source = (ROOT / "Sources/GuideView.swift").read_text()
+    # macOS uses Command-Shift-/ for its own Help menu search.
+    assert '.keyboardShortcut("/", modifiers: .command)' in (ROOT / "Sources/App.swift").read_text()
+    assert '("Help", "⌘/")' in source and "⌘/" in (ROOT / "README.md").read_text()
     expected = set(re.findall(r'\("[^"]+", "([A-Z_]+)"\)', source))
     assert {"PRIVACY", "APPLICATION_RECOVERY", "DATA_RIGHTS", "API_CONTRACT"} <= expected
     assert "NewsEngine.shared" not in source and "SettingsStore.shared" not in source
