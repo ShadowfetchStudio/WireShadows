@@ -15,6 +15,55 @@ enum ReaderWorkflow {
         throw Failure.timeout
     }
 
+    static func paging() async throws -> [String: Any] {
+        guard AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "paging-workflow"
+        else { throw Failure.unisolated }
+        let session = LaunchSession()
+        SettingsStore.shared.autoRefresh = false
+        session.check()
+        guard let model = session.reader else { throw Failure.empty }
+        try await settle { !model.engine.isRestoring }
+        model.navigate(.search)
+        try await settle { !model.loading }
+        guard model.items.count == 50 else { throw Failure.empty }
+        model.select(model.items.last?.id)
+        model.selectAdjacent(forward: true)
+        try await settle { !model.loading }
+        var output: [String: Any] = ["nextPage": model.selection ?? ""]
+        model.selectAdjacent(forward: false)
+        try await settle { !model.loading }
+        output["previousPage"] = model.selection ?? ""
+        model.filters.unread = true
+        try await settle { !model.loading }
+        let item = model.items[17]
+        model.select(item.id)
+        model.change(item, .read(true))
+        try await settle { !model.writing && !model.loading }
+        output["afterRead"] = model.selection ?? ""
+        for _ in 0..<2 {
+            model.changePage(forward: true)
+            try await settle { !model.loading }
+        }
+        model.select(model.items.last?.id)
+        output["page"] = model.page
+        output["final"] = model.selection ?? ""
+        output["atEnd"] = !model.selectAdjacent(forward: true)
+        model.filters = ReaderFilters()
+        try await settle { !model.loading }
+        output["reset"] = model.page == 1 && model.items.count == 50
+        let selected = model.selection
+        // A corrupt payload on page two must not relabel page one or discard selection.
+        let store = model.engine.stories
+        _ = try store.withDB { db in
+            try store.run(db, "UPDATE stories SET payload='broken' WHERE id='story-00050'")
+        }
+        model.changePage(forward: true)
+        try await settle { !model.loading }
+        output["survivedFailure"] = model.page == 1 && model.selection == selected &&
+            !model.problem.isEmpty && model.items.first?.id == "story-00000"
+        return output
+    }
+
     static func isolation(_ coordinator: MigrationCoordinator, old: URL) throws -> [String: Bool] {
         let domain = "ai.shadowfetch.wireshadows.profile-test." + UUID().uuidString
         let store = UserDefaults(suiteName: domain)!

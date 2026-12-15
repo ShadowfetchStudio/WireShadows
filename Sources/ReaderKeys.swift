@@ -134,8 +134,8 @@ struct ReaderKeyMonitor: NSViewRepresentable {
                                                  buttonFocused: ReaderKeys.isButton(window.firstResponder))
             else { return false }
             switch action {
-            case .next: return reader.selectAdjacent(forward: true) || true
-            case .previous: return reader.selectAdjacent(forward: false) || true
+            case .next: reader.selectAdjacent(forward: true); return true
+            case .previous: reader.selectAdjacent(forward: false); return true
             case .biggerText:
                 reader.engine.settings.adjustReaderSize(by: 1)
                 return true

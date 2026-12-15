@@ -177,6 +177,11 @@ final class ReaderModel: ObservableObject {
     @Published var focusSearch = 0
     /// Drives the toolbar search field (⌘F).
     @Published var searchPresented = false
+    private struct PageTarget {
+        let cursors: [ReaderCursor]
+        let selectLast: Bool
+    }
+    private var retryTarget: PageTarget?
     private var cursors: [ReaderCursor] = []
     private var remembered: [ReaderSection: String] = [:]
     private var anchor = Date()
@@ -210,21 +215,27 @@ final class ReaderModel: ObservableObject {
     }
 
     func resetPaging() {
+        retryTarget = nil
         page = 1
         cursors.removeAll()
         next = nil
         anchor = Date()
     }
 
-    func changePage(forward: Bool) {
-        guard !loading else { return }
-        if forward, let next { cursors.append(next) }
-        else if !forward, !cursors.isEmpty { cursors.removeLast() }
-        else { return }
+    @discardableResult
+    func changePage(forward: Bool, selectLast: Bool = false) -> Bool {
+        guard !loading else { return false }
+        var proposed = cursors
+        if forward, let next { proposed.append(next) }
+        else if !forward, !proposed.isEmpty { proposed.removeLast() }
+        else { return false }
         markTask?.cancel()
-        page = cursors.count + 1
-        selection = nil
-        reload()
+        load(target: PageTarget(cursors: proposed, selectLast: selectLast))
+        return true
+    }
+
+    func retryLoad() {
+        load(target: retryTarget)
     }
 
     func showUpdates() {
@@ -257,6 +268,12 @@ final class ReaderModel: ObservableObject {
     }
 
     func reload(debounce: Bool = false) {
+        load(debounce: debounce)
+    }
+
+    private func load(debounce: Bool = false, target: PageTarget? = nil, keepPosition: Bool = false) {
+        retryTarget = nil
+        let proposed = target?.cursors ?? cursors
         loadTask?.cancel()
         request &+= 1
         let token = request
@@ -268,7 +285,7 @@ final class ReaderModel: ObservableObject {
             if filters.changesOnly { visible.subtract(engine.carriedIDs) }
             ids = visible
         } else { ids = nil }
-        let query = filters.query(section: section, sort: engine.settings.readerSort, cursor: cursors.last,
+        let query = filters.query(section: section, sort: engine.settings.readerSort, cursor: proposed.last,
                                   ids: ids, now: anchor)
         let journal = engine.stories
         loading = true
@@ -287,14 +304,22 @@ final class ReaderModel: ObservableObject {
                 } onCancel: { worker.cancel() }
                 guard let self, !Task.isCancelled, self.request == token else { return }
                 self.loading = false
-                if result.items.isEmpty, !self.cursors.isEmpty {
-                    self.changePage(forward: false)
+                // Commit the cursor, rows and selection together only after a successful read.
+                if result.items.isEmpty, !proposed.isEmpty {
+                    self.load(target: PageTarget(cursors: Array(proposed.dropLast()), selectLast: true))
                     return
                 }
+                let index = keepPosition ? self.items.firstIndex(where: { $0.id == self.selection }) ?? 0 : 0
+                self.cursors = proposed
+                self.page = proposed.count + 1
                 self.items = result.items
                 self.counts = totals
                 self.next = result.next
-                if !self.items.contains(where: { $0.id == self.selection }) { self.selection = self.items.first?.id }
+                if let target {
+                    self.selection = target.selectLast ? self.items.last?.id : self.items.first?.id
+                } else if !self.items.contains(where: { $0.id == self.selection }) {
+                    self.selection = self.items.isEmpty ? nil : self.items[min(index, self.items.count - 1)].id
+                }
                 if self.requestedInbox {
                     self.requestedInbox = false
                     if self.panel == nil { self.panel = .alerts }
@@ -304,6 +329,7 @@ final class ReaderModel: ObservableObject {
                 guard let self, self.request == token else { return }
                 self.requestedInbox = false
                 self.loading = false
+                self.retryTarget = target
                 self.problem = "Couldn’t load the library. Check Operations, then retry."
             }
         }
@@ -319,16 +345,18 @@ final class ReaderModel: ObservableObject {
         if filters.text != clipped { filters.text = clipped }
     }
 
-    /// J and K: move through the list. Returns false at either end.
+    /// Cross page boundaries without wrapping at either end of the library.
     @discardableResult
     func selectAdjacent(forward: Bool) -> Bool {
-        guard !items.isEmpty else { return false }
+        guard !loading, !items.isEmpty else { return false }
         guard let current = items.firstIndex(where: { $0.id == selection }) else {
             select(items[forward ? 0 : items.count - 1].id)
             return true
         }
         let target = forward ? current + 1 : current - 1
-        guard items.indices.contains(target) else { return false }
+        guard items.indices.contains(target) else {
+            return changePage(forward: forward, selectLast: !forward)
+        }
         select(items[target].id)
         return true
     }
@@ -356,7 +384,7 @@ final class ReaderModel: ObservableObject {
             catch LibraryFailure.conflict(let detail) { toast(detail) }
             catch { toast("This change couldn’t be saved. Check storage in Operations.") }
             writing = false
-            reload()
+            load(keepPosition: true)
         }
     }
 

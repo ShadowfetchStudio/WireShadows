@@ -11,10 +11,10 @@ from test_worldmonitor import NOW
 from agent_newsbot.stories import StoryStore
 
 
-def seed(path):
+def seed(path, count=10_000):
     StoryStore(path)
     with sqlite3.connect(path) as db:
-        for i in range(10_000):
+        for i in range(count):
             sid = f"story-{i:05d}"
             title = f"Atlas satellite report for orbit {i}"
             sources = []
@@ -62,3 +62,20 @@ def test_reader_load(reader, tmp_path):
             assert len(second["items"]) == 50
             assert set(r["id"] for r in response["items"]).isdisjoint(r["id"] for r in second["items"])
     print(f"Database size {db.stat().st_size / 1024 ** 2:.1f} MiB")
+
+
+def test_reader_page_boundaries_and_filter_position(tmp_path, swift_harness):
+    import subprocess
+
+    home = tmp_path / "paging-workflow"
+    home.mkdir()
+    seed(home / "stories.sqlite", count=105)
+    env = dict(os.environ, WIRESHADOWS_HOME=str(home), HOME=str(tmp_path),
+               CFFIXED_USER_HOME=str(tmp_path))
+    result = json.loads(subprocess.check_output([swift_harness, "paging-workflow"],
+                                                env=env, timeout=30))
+    assert result["nextPage"] == "story-00050", result
+    assert result["previousPage"] == "story-00049", result
+    assert result["afterRead"] == "story-00018", result
+    assert result["final"] == "story-00104" and result["page"] == 3, result
+    assert result["atEnd"] and result["reset"] and result["survivedFailure"], result

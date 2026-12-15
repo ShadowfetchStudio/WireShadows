@@ -90,6 +90,10 @@ import SQLite3
             try output(try await FeedWorkflow.run(args))
             return
         }
+        if args[1] == "paging-workflow" {
+            try output(try await ReaderWorkflow.paging())
+            return
+        }
         if args[1] == "reader-workflow" {
             try output(try await ReaderWorkflow.run(visit: args[2] == "visit", stub: args[2] == "handoff" ? args[3] : nil))
             return
