@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,15 +33,24 @@ jobs:
           test "$(lipo -archs build/WireShadows.app/Contents/MacOS/WireShadows)" = arm64
           codesign --verify --deep --strict build/WireShadows.app
           for helper in recovery maintenance retention application_recovery migrate; do
-            python3 -BS "build/WireShadows.app/Contents/Resources/$helper.py" --help >/dev/null
+            python3 -I -B -S "build/WireShadows.app/Contents/Resources/$helper.py" --help >/dev/null
           done
       - name: Run regression and compatibility tests
         run: |
           python -m pip install --require-hashes -r tests/reference/requirements.lock
           python -m pip install pytest
-          python -m pytest -q tests/
+          export WIRE_TEST_RESOURCES="$PWD/build/WireShadows.app/Contents/Resources"
+          WIRE_LEGACY_TEST=1 WIRE_LOAD_TEST=1 python -m pytest -q tests/
+          codesign --verify --deep --strict build/WireShadows.app
       - name: Validate local packaging
-        run: python3 tools/package_release.py --output "$RUNNER_TEMP/WireShadows-artifacts"
+        run: |
+          python3 tools/package_release.py --output "$RUNNER_TEMP/WireShadows-artifacts"
+          cd "$RUNNER_TEMP/WireShadows-artifacts"
+          shasum -a 256 -c SHA256SUMS
+          tar -xzf WireShadows-*-source.tar.gz
+          cd WireShadows-*/
+          ./build.sh --arch arm64
+          codesign --verify --deep --strict build/WireShadows.app
 
   dependencies:
     name: Audit pinned parser and test dependencies

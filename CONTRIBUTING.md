@@ -19,6 +19,7 @@ export AGENT_NEWSBOT_HOME="$work/reference"
 
 The second home variable is for the historical test implementation. WireShadows uses only `WIRESHADOWS_HOME` and derives an isolated preferences and Keychain namespace from the path. For a manual offline profile, use `.venv/bin/python tests/manual/seed_reader.py "$work/demo"` and run the bundle executable directly with `WIRESHADOWS_HOME="$work/demo"`. Keep the demo separate from normal use. Use a different port for bridge testing.
 
+- With the original Git history available, run `WIRE_LEGACY_TEST=1 .venv/bin/python -m pytest -q tests/test_legacy_native.py` to compile the 1.4 Mac writers and check backup, import, alerts, approvals and cursor reconciliation.
 - Run `WIRE_LOAD_TEST=1 .venv/bin/python -m pytest -s tests/test_reader_load.py` for the larger database benchmark.
 - Run `PYTHON="$PWD/.venv/bin/python" bash tests/manual/render.sh "$work/screens"` in a logged-in Mac desktop session to capture synthetic light, dark, narrow and first-launch views.
 - Use `python3 tools/package_release.py --output /absolute/path/to/a/new/folder` only after a clean, committed build. The local packager does not upload anything.
