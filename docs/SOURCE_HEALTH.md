@@ -17,6 +17,12 @@ Implementation references include libcurl’s [socket callback](https://curl.se/
 
 See the [source inventory](DATA_RIGHTS.md) for the complete configured list.
 
+## OPML import and export
+
+Use **Sources → Feed Lists → Import OPML** to open a local UTF-8 OPML file. Review names, URLs and desks. Folders matching an RSS desk set the initial desk. Unmatched top-level feeds default to World. Choose another desk per feed if needed. Duplicates and invalid public addresses are skipped. Select up to the remaining capacity and choose **Add Paused Feeds**. The selection is validated together. Nothing is requested over the network during import. Test and enable the new sources individually.
+
+The reader accepts a regular file up to 1 MiB, 500 feed outlines, 2,048 elements and 32 levels of nesting. It refuses external entities and does not retrieve remote lists. **Export Custom Feeds** creates a new private OPML 2.0 file with names, desk folders and URLs for all custom feeds, including paused ones. It does not serialize enabled status, built-ins, stories, credentials or reading activity. Other readers may fetch every URL on import. Inspect the file before sharing.
+
 ## What the records mean
 
 - `last_attempt`: when the latest owned source check began (Unix seconds, UTC).

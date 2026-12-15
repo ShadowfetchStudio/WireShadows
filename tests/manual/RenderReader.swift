@@ -83,6 +83,15 @@ struct RenderReader {
         settings.appearance = .light
         try await draw(SourceManagerView(engine: engine), "sources", 800, 580)
         try await draw(FeedEditorView(store: engine.store, original: nil) { _ in }, "add-feed", 520, 540)
+        let list = try FeedList.parse(Data("""
+            <opml version="2.0"><body>
+              <outline text="Science"><outline text="Meridian Review" xmlUrl="https://example.org/meridian.xml"/></outline>
+              <outline text="The Dispatch" xmlUrl="https://example.org/dispatch.xml"/>
+              <outline text="The Dispatch" xmlUrl="https://example.org/dispatch.xml"/>
+              <outline text="Old feed" xmlUrl="http://example.org/old"/>
+            </body></opml>
+            """.utf8))
+        try await draw(FeedListReview(list: list, remaining: 50) { _ in }, "opml", 680, 482)
         try await draw(BackupView(), "backup", 520, 420)
         try await draw(BackupView { _, _ in }, "legacy", 520, 420)
         // No discovery or connection. Inspect the review sheet without sending.

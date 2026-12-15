@@ -14,6 +14,35 @@ enum FeedWorkflow {
         let settings = SettingsStore(defaults: defaults)
         let registry = FeedRegistry.builtIns
         let custom = try CustomFeed(label: "Fixture", url: "https://www.example.org/feed", desk: .world)
+        if args[1] == "feed-list" {
+            try settings.setCustomFeed(custom, enabled: true)
+            let list: FeedList
+            do { list = try FeedList.read(path, excluding: settings.customFeeds) }
+            catch { return ["rejected": true] }
+            var result: [String: Any] = ["duplicates": list.duplicates, "invalid": list.invalid,
+                                          "valid": list.feeds.count]
+            do {
+                try settings.importPaused(list.feeds)
+            } catch {
+                result["unchanged"] = settings.customFeeds == [custom] && settings.disabledSourceIDs.isEmpty
+                return result
+            }
+            let loaded = SettingsStore(defaults: defaults)
+            result["paused"] = loaded.disabledSourceIDs == Set(list.feeds.map(\.id))
+            result["preserved"] = loaded.customFeeds == [custom] + list.feeds
+            let extra = try CustomFeed(label: "Another", url: "https://www.example.org/extra", desk: .tech)
+            result["atomic"] = (try? loaded.importPaused([extra, custom])) == nil &&
+                               SettingsStore(defaults: defaults).customFeeds == loaded.customFeeds &&
+                               loaded.customFeeds == settings.customFeeds
+            let export = URL(fileURLWithPath: args[3])
+            try FeedList.save(loaded.customFeeds, to: export)
+            result["refused"] = (try? FeedList.save([custom], to: export)) == nil
+            let roundTrip = try FeedList.read(export, excluding: [])
+            result["roundTrip"] = roundTrip.feeds.count == loaded.customFeeds.count &&
+                                  loaded.customFeeds.allSatisfy(roundTrip.feeds.contains)
+            result["rows"] = list.feeds.map { [$0.label, $0.desk.title, $0.url] }
+            return result
+        }
         if args[1] == "feed-settings" {
             let disabled = Set(registry.map(\.id))
             settings.disabledSourceIDs = disabled

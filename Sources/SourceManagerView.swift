@@ -30,6 +30,12 @@ struct SourceManagerView: View {
                 Text("Sources").font(.title2.bold())
                 Text("\(sources.count) connections").foregroundStyle(.secondary)
                 Spacer()
+                FeedListMenu { id in
+                    term = ""
+                    selection = id
+                    sample = nil
+                    refresh += 1
+                }.disabled(checkTask != nil || saving)
                 Button { editor = FeedEditorRequest() } label: {
                     Label("Add Feed…", systemImage: "plus")
                 }.disabled(settings.customFeeds.count >= CustomFeed.maximum || checkTask != nil)

@@ -38,6 +38,8 @@ The 14 desks are Breaking, Politics, World, Business, Markets, Tech, AI, Science
 
 **Sources** lists 52 built-in RSS feeds and four data connectors. Enable or pause individual sources, inspect recent errors and retries, or preview a public HTTPS RSS or Atom feed. A source mute changes visibility. Disabling a source stops future checks. Prior research remains available.
 
+Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. Review names and addresses, assign desks and add the feeds paused. **Export Custom Feeds** writes a local OPML list.
+
 **Today** shows the latest committed feed. Offline and partial refreshes can carry earlier stories forward. Check the freshness label or **Operations** for gaps. **Saved**, **Following** and **Search** use the durable journal. WireShadows retains attributed excerpts and links. Full articles open at the publisher.
 
 ## Keyboard

@@ -80,6 +80,24 @@ final class SettingsStore: ObservableObject {
         save()
     }
 
+    /// Validate the entire selection before changing either preference. Persist
+    /// the pause list first so a restart cannot activate a newly added address.
+    func importPaused(_ feeds: [CustomFeed]) throws {
+        guard !feeds.isEmpty else { throw FeedList.Issue.empty }
+        var updated = customFeeds
+        for value in feeds {
+            let feed = try CustomFeed(label: value.label, url: value.url, desk: value.desk)
+            try CustomFeed.validate(feed, against: updated, replacing: nil)
+            updated.append(feed)
+        }
+        let paused = disabledSourceIDs.union(updated.dropFirst(customFeeds.count).map(\.id))
+        let data = try JSONEncoder().encode(updated)
+        defaults.set(paused.sorted(), forKey: "disabledSourceIDs")
+        defaults.set(data, forKey: "customFeeds")
+        disabledSourceIDs = paused
+        customFeeds = updated
+    }
+
     @Published var setupCompleted: Bool
     private let defaults: UserDefaults
 
@@ -176,8 +194,9 @@ final class SettingsStore: ObservableObject {
             // URLs stay paused until each source is explicitly enabled.
             let data = try? JSONEncoder().encode(importedFeeds)
             customFeeds = CustomFeed.load(data)
-            defaults.set(data, forKey: "customFeeds")
             disabledSourceIDs = (preferences?.disabledBuiltIns ?? []).union(customFeeds.map(\.id))
+            defaults.set(disabledSourceIDs.sorted(), forKey: "disabledSourceIDs")
+            defaults.set(data, forKey: "customFeeds")
         }
         agentsEnabled = false
         bridgeEnabled = false

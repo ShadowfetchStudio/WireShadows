@@ -197,21 +197,7 @@ final class RSSParser: NSObject, XMLParserDelegate {
 
     static func parseChecked(data: Data, strict: Bool = false) throws -> [RSSItem] {
         guard data.count <= byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
-        guard !data.contains(0), data.range(of: Data("<!DOCTYPE".utf8)) == nil,
-              data.range(of: Data("<!ENTITY".utf8)) == nil else { throw URLError(.cannotParseResponse) }
-        if strict {
-            guard let utf8 = String(data: data, encoding: .utf8) else { throw URLError(.cannotParseResponse) }
-            let start = utf8.drop(while: { $0 == "\u{FEFF}" || $0.isWhitespace })
-            if start.hasPrefix("<?xml") {
-                let declaration = String(start.prefix(512)).lowercased()
-                guard let end = declaration.range(of: "?>") else { throw URLError(.cannotParseResponse) }
-                let header = String(declaration[..<end.lowerBound])
-                if header.contains("encoding"),
-                   header.range(of: #"encoding\s*=\s*["'](utf-8|utf8|us-ascii)["']"#, options: .regularExpression) == nil {
-                    throw URLError(.cannotParseResponse)
-                }
-            }
-        }
+        try FeedXML.check(data, strict: strict)
         let parser = RSSParser(), xml = XMLParser(data: data)
         xml.delegate = parser
         xml.shouldResolveExternalEntities = false
@@ -279,5 +265,27 @@ final class RSSParser: NSObject, XMLParserDelegate {
             inItem = false; field = nil
         }
         depth -= 1
+    }
+}
+
+enum FeedXML {
+    /// OPML and custom feeds use UTF-8. Reject declarations before the
+    /// parser has an opportunity to process entities or read external files.
+    static func check(_ data: Data, strict: Bool) throws {
+        guard !data.contains(0), data.range(of: Data("<!DOCTYPE".utf8)) == nil,
+              data.range(of: Data("<!ENTITY".utf8)) == nil else { throw URLError(.cannotParseResponse) }
+        if strict {
+            guard let utf8 = String(data: data, encoding: .utf8) else { throw URLError(.cannotParseResponse) }
+            let start = utf8.drop(while: { $0 == "\u{FEFF}" || $0.isWhitespace })
+            if start.hasPrefix("<?xml") {
+                let declaration = String(start.prefix(512)).lowercased()
+                guard let end = declaration.range(of: "?>") else { throw URLError(.cannotParseResponse) }
+                let header = String(declaration[..<end.lowerBound])
+                if header.contains("encoding"),
+                   header.range(of: #"encoding\s*=\s*["'](utf-8|utf8|us-ascii)["']"#, options: .regularExpression) == nil {
+                    throw URLError(.cannotParseResponse)
+                }
+            }
+        }
     }
 }

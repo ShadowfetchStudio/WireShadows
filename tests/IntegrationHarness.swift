@@ -13,7 +13,7 @@ import Security
             try output(try await RefreshWorkflow.run())
             return
         }
-        if ["feed-fixture", "feed-settings", "feed-urls"].contains(args[1]) {
+        if ["feed-fixture", "feed-settings", "feed-urls", "feed-list"].contains(args[1]) {
             try output(try await FeedWorkflow.run(args))
             return
         }
