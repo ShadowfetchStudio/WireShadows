@@ -72,6 +72,8 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | Action | Shortcut |
 | --- | --- |
 | Next story · Previous story | J · K |
+| Next unread story, wrapping to the top of the view | N |
+| Toggle read · Save or remove · Open original | M · S · O |
 | Page down · Page up in the story | Space · ⇧Space |
 | Refresh · Search | ⌘R · ⌘F |
 | Today · Following · Saved · Search | ⌘1 · ⌘2 · ⌘3 · ⌘4 |
@@ -79,6 +81,8 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | First five desks in the sidebar | ⌘5 … ⌘9 |
 | Save story · Open original | ⌘S · ⌘O |
 | Toggle read · Toggle follow | ⇧⌘U · ⇧⌘L |
+| Mark All as Read · Mark Older Than This as Read | ⌘K · ⌥⌘K |
+| Undo or redo a bulk read change | ⌘Z · ⇧⌘Z |
 | Bigger · Smaller · Actual size text | ⌘+ · ⌘− · ⌘0 |
 | Show or hide the inspector | ⌃⌘I |
 | Reading Digest | ⇧⌘D |
@@ -86,7 +90,11 @@ Moving from another reader? Choose **Sources → Feed Lists → Import OPML**. R
 | Copy X draft · Review Hermes handoff when enabled | ⇧⌘C · ⇧⌘H |
 | Settings · Reopen the reader | ⌘, · ⌘N |
 
-J and K cross page boundaries. Reader shortcuts yield to text fields and sheets. In the story editor, ⌘S saves changes to the current draft and notes.
+J, K and N cross page boundaries. Single-letter shortcuts never fire while you type in the search field, a form or a sheet. In the story editor, ⌘S saves changes to the current draft and notes.
+
+**Mark All as Read** (⌘K, the check mark above the list or the story menu) marks every unread story in the current section and filters, on every page. **Mark Older Than This as Read** (⌥⌘K) marks the selected story and every story below it. Neither asks for confirmation: a banner shows how many changed, and **Undo** there or ⌘Z restores exactly the earlier read marks. A revision that arrives after the list loaded stays unread.
+
+New libraries mark a story read 750 ms after you select it. Existing libraries keep their setting in **Settings → Reading**. With the **Unread** filter on, the story you are reading stays in the list until you move to another one.
 
 Control-click a story and choose **Find Stories from This Publisher** to start a new search across retained coverage. This replaces the current search. The source filter matches part of a publisher name, including contributing reports. **Clear** beside the filter summary keeps your text, scope and quick filters. If nothing matches, **Keep Only Text** searches the retained library again with default filters.
 

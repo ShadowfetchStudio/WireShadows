@@ -83,6 +83,23 @@ def test_reader_page_boundaries_and_filter_position(tmp_path, swift_harness):
     assert result["atEnd"] and result["reset"] and result["survivedFailure"], result
 
 
+def test_triage_queue_bulk_marks_undo_next_unread_and_kept_row(tmp_path, swift_harness):
+    import subprocess
+
+    home = tmp_path / "triage-workflow"
+    home.mkdir()
+    seed(home / "stories.sqlite", count=105)
+    env = dict(os.environ, WIRESHADOWS_HOME=str(home), HOME=str(tmp_path),
+               CFFIXED_USER_HOME=str(tmp_path))
+    result = json.loads(subprocess.check_output([swift_harness, "triage-workflow"], env=env, timeout=60))
+    assert result.pop("error") == "", result
+    # Each key names one behavior; all of them must hold.
+    assert result == dict.fromkeys([
+        "queued", "filteredMarked", "filteredUndo", "filteredRedo", "filteredUndoAgain", "allPages", "bannerUndo",
+        "older", "olderUndo", "nextAcrossPages", "nextWraps", "nextCycles",
+        "autoMarkInUnread", "staysUntilReload", "leftAfterMove"], True), result
+
+
 def test_mismatched_payload_cannot_redirect_reader_actions(tmp_path, reader):
     path = tmp_path / "stories.sqlite"
     seed(path, count=2)

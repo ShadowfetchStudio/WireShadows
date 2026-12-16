@@ -208,7 +208,7 @@ struct StoryReaderView: View {
                 Label("Open Original", systemImage: "arrow.up.right")
             }
             .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
-            .disabled(item.link == nil).help("Open the publisher’s page in your browser")
+            .disabled(item.link == nil).help("Open the publisher’s page in your browser (O or ⌘O)")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { actionButtons }.fixedSize()
                 HStack(spacing: 4) { actionButtons }.labelStyle(.iconOnly)
@@ -220,7 +220,7 @@ struct StoryReaderView: View {
         Button { reader.bookmark(item) } label: {
             Label(item.saved ? "Saved" : "Save", systemImage: item.saved ? "bookmark.fill" : "bookmark")
                 .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
-        }.disabled(reader.writing).help(item.saved ? "Remove from Saved (⌘S)" : "Save for later (⌘S)")
+        }.disabled(reader.writing).help(item.saved ? "Remove from Saved (S or ⌘S)" : "Save for later (S or ⌘S)")
         Button { reader.change(item, .follow(!item.following)) } label: {
             Label(item.following ? "Following" : "Follow", systemImage: item.following ? "star.fill" : "star")
                 .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
@@ -228,7 +228,7 @@ struct StoryReaderView: View {
         Button { reader.change(item, .read(item.unread)) } label: {
             Label(item.unread ? "Mark Read" : "Mark Unread", systemImage: item.unread ? "envelope.open" : "envelope.badge")
                 .frame(minWidth: 30, minHeight: 30).contentShape(Rectangle())
-        }.disabled(reader.writing).help(item.unread ? "Mark read (⇧⌘U)" : "Mark unread (⇧⌘U)")
+        }.disabled(reader.writing).help(item.unread ? "Mark read (M or ⇧⌘U)" : "Mark unread (M or ⇧⌘U)")
     }
 
     private var evidence: some View {

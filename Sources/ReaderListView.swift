@@ -31,7 +31,6 @@ struct ReaderListView: View {
     @ObservedObject private var settings = SettingsStore.shared
     @State private var showFilters = false
     @State private var showStatus = false
-    @State private var marking: [ReaderItem] = []
 
     private var hasSources: Bool {
         if settings.worldMonitorEnabled { return true }
@@ -66,6 +65,7 @@ struct ReaderListView: View {
             } else if reader.current && !hasSources {
                 warning("No sources enabled for this feed.", button: "Sources…") { reader.panel = .sources }
             }
+            if let offer = reader.undoOffer { undoBanner(offer) }
             if !reader.message.isEmpty {
                 Text(reader.message).font(.callout).padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading).background(Color.accentColor.opacity(0.1))
@@ -82,13 +82,19 @@ struct ReaderListView: View {
         .onChange(of: reader.filters.currentOnly) {
             if !reader.current && reader.filters.changesOnly { reader.filters.changesOnly = false }
         }
-        .confirmationDialog("Mark \(ReaderText.quantity(marking.count, "story", "stories")) on this page as read?", isPresented: Binding(
-            get: { !marking.isEmpty }, set: { if !$0 { marking = [] } }), presenting: marking) { snapshot in
-            Button("Mark Page Read") { reader.markPageRead(snapshot) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Only unread stories on this page will change. Following updates and alerts stay in your inbox.")
+    }
+
+    private func undoBanner(_ offer: ReadUndoOffer) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text(offer.text).font(.callout)
+            Spacer(minLength: 4)
+            Button("Undo") { reader.undoOffered() }
+                .controlSize(.small).disabled(reader.writing)
+                .help("Restore the previous unread stories (⌘Z)")
         }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(Color.accentColor.opacity(0.1))
     }
 
     private var lastUsable: String {
@@ -109,6 +115,13 @@ struct ReaderListView: View {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel(engine.isFetching ? "Refreshing sources" : "Loading stories")
                 }
+                Button { reader.markAllRead() } label: {
+                    Label("Mark All as Read", systemImage: "checkmark.circle")
+                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless).frame(width: 28, height: 28)
+                .disabled(!reader.canMarkAll || reader.writing)
+                .help("Mark every story in this view as read (⌘K). Undo with ⌘Z.")
                 Button { showFilters.toggle() } label: {
                     Label("Filters", systemImage: reader.filters.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                         .labelStyle(.iconOnly).font(.title3).foregroundStyle(reader.filters.active ? Color.accentColor : .secondary)
@@ -136,9 +149,6 @@ struct ReaderListView: View {
                     Picker("Sort by", selection: $settings.readerSort) {
                         ForEach(ReaderSort.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    Divider()
-                    Button("Mark Page Read…") { marking = reader.items.filter(\.unread) }
-                        .disabled(reader.writing || reader.loading || !reader.items.contains(where: \.unread))
                 } label: {
                     Label(settings.readerSort.rawValue, systemImage: "arrow.up.arrow.down")
                 }

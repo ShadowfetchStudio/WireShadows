@@ -80,6 +80,148 @@ enum ReaderWorkflow {
         return output
     }
 
+    /// Triage on the 105-story paging fixture: queued writes, bulk marks with
+    /// undo and redo, the Undo banner, next unread across pages, and the kept
+    /// row under the Unread filter.
+    static func triage() async throws -> [String: Any] {
+        guard AppPaths.bundleId.contains(".test."), AppPaths.profile.lastPathComponent == "triage-workflow"
+        else { throw Failure.unisolated }
+        let session = LaunchSession()
+        SettingsStore.shared.autoRefresh = false
+        session.check()
+        guard let model = session.reader else { throw Failure.empty }
+        let settings = model.engine.settings
+        settings.markOnSelection = false
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        model.undoManager = undo
+        try await settle { !model.engine.isRestoring }
+        model.navigate(.search)
+        try await settle { !model.loading }
+        guard model.items.count == 50 else { throw Failure.empty }
+        let store = model.engine.stories
+        func unread(_ text: String = "") throws -> Set<String> {
+            var query = ReaderQuery()
+            query.text = text
+            query.unread = true
+            query.limit = 100
+            var ids = Set<String>(), page = try store.readerPage(query)
+            while true {
+                ids.formUnion(page.items.map(\.id))
+                guard let next = page.next else { return ids }
+                query.cursor = next
+                page = try store.readerPage(query)
+            }
+        }
+        func state() throws -> [[String]] {
+            try store.withDB(readOnly: true) { db in
+                try store.run(db, "SELECT story_id,printf('%!.17g',read_at),read_revision,followed_at FROM reader_story_state ORDER BY story_id")
+            }
+        }
+        var out: [String: Any] = [:]
+        // Two writes in a row: the second used to be dropped while the first ran.
+        let first = model.items[0], second = model.items[1]
+        model.change(first, .read(true))
+        model.change(second, .read(true))
+        try await settle { !model.writing && !model.loading }
+        let afterQueue = try unread()
+        out["queued"] = !afterQueue.contains(first.id) && !afterQueue.contains(second.id) && afterQueue.count == 103
+        let original = try state()
+
+        // Mark all in a filtered view covers matching stories on every page only.
+        model.filters.text = "orbit 1"
+        try await settle { !model.loading }
+        let matching = Set(model.items.map(\.id))
+        model.markAllRead()
+        try await settle { !model.writing && !model.loading }
+        let remaining = try unread()
+        out["filteredMarked"] = matching.count == 16 && remaining.isDisjoint(with: matching) &&
+            remaining.count == 103 - 15 && model.undoOffer?.text == "Marked 15 stories read"
+        undo.undo()
+        try await settle { !model.writing && !model.loading }
+        let undone = try state()
+        out["filteredUndo"] = undone == original && model.undoOffer == nil && undo.canRedo
+        undo.redo()
+        try await settle { !model.writing && !model.loading }
+        let redone = try unread()
+        out["filteredRedo"] = redone.isDisjoint(with: matching) && undo.canUndo
+        undo.undo()
+        try await settle { !model.writing && !model.loading }
+        out["filteredUndoAgain"] = try state() == original
+
+        // Mark all across three pages, then undo from the banner.
+        model.filters = ReaderFilters()
+        try await settle { !model.loading }
+        model.select(model.items[7].id)
+        model.markAllRead()
+        try await settle { !model.writing && !model.loading }
+        let none = try unread()
+        out["allPages"] = none.isEmpty && model.items.allSatisfy { !$0.unread } &&
+            model.undoOffer?.text == "Marked 103 stories read"
+        model.undoOffered()
+        try await settle { !model.writing && !model.loading }
+        let restored = try state()
+        // The banner's undo is itself undoable (⌘Z marks them read again).
+        out["bannerUndo"] = restored == original && model.selection == model.items[7].id &&
+            undo.canUndo && undo.undoActionName == "Restore Unread"
+
+        // Mark older: the selected story and everything below it, on every page.
+        let pivot = model.items[10]
+        model.select(pivot.id)
+        model.markOlderRead()
+        try await settle { !model.writing && !model.loading }
+        let older = try unread()
+        out["older"] = older == Set((2..<10).map { String(format: "story-%05d", $0) })
+        undo.undo()
+        try await settle { !model.writing && !model.loading }
+        out["olderUndo"] = try state() == original
+
+        // N: next unread across pages, then wrap to the top of the view.
+        model.select(model.items[3].id)
+        model.markOlderRead()
+        try await settle { !model.writing && !model.loading }
+        let late = model.engine.stories
+        _ = try late.withDB { db in
+            try late.run(db, "DELETE FROM reader_story_state WHERE story_id IN ('story-00101','story-00002')")
+        }
+        model.reload()
+        try await settle { !model.loading }
+        model.select("story-00005")
+        model.selectNextUnread()
+        try await settle { !model.loading && model.selection == "story-00101" }
+        out["nextAcrossPages"] = model.page == 3
+        model.selectNextUnread()
+        try await settle { !model.loading && model.selection == "story-00002" }
+        out["nextWraps"] = model.page == 1
+        model.selectNextUnread()
+        try await settle { !model.loading && model.selection == "story-00101" }
+        out["nextCycles"] = model.page == 3
+
+        // Under the Unread filter, a story marked on selection stays listed
+        // until the selection moves, then leaves at the next reload.
+        _ = try late.withDB { db in try late.run(db, "DELETE FROM reader_story_state") }
+        model.filters = ReaderFilters()
+        try await settle { !model.loading }
+        settings.markOnSelection = true
+        model.filters.unread = true
+        try await settle { !model.loading }
+        let kept = model.items[1]
+        model.select(kept.id)
+        try await Task.sleep(for: .milliseconds(950))
+        try await settle { !model.writing && !model.loading }
+        let stillListed = model.items.contains { $0.id == kept.id } && model.selected?.unread == false
+        let unreadNow = try unread()
+        out["autoMarkInUnread"] = stillListed && !unreadNow.contains(kept.id) && model.keptVisible == kept.id
+        let next = model.items[2]
+        model.select(next.id)
+        out["staysUntilReload"] = model.items.contains { $0.id == kept.id } && model.keptVisible == nil
+        try await Task.sleep(for: .milliseconds(950))
+        try await settle { !model.writing && !model.loading }
+        out["leftAfterMove"] = !model.items.contains { $0.id == kept.id } && model.items.contains { $0.id == next.id }
+        out["error"] = model.problem
+        return out
+    }
+
     static func isolation(_ coordinator: MigrationCoordinator, old: URL) throws -> [String: Bool] {
         let domain = "ai.shadowfetch.wireshadows.profile-test." + UUID().uuidString
         let store = UserDefaults(suiteName: domain)!

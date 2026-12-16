@@ -168,6 +168,8 @@ private struct ReaderCommands: Commands {
                 .disabled(reader?.items.isEmpty != false)
             Button("Previous Story (K)") { reader?.selectAdjacent(forward: false) }
                 .disabled(reader?.items.isEmpty != false)
+            Button("Next Unread Story (N)") { reader?.selectNextUnread() }
+                .disabled(reader?.items.isEmpty != false)
             Divider()
             let item = reader?.selected
             Button("Open Original") { if let item { reader?.engine.openStory(item.article) } }
@@ -182,6 +184,12 @@ private struct ReaderCommands: Commands {
                 if let item { reader?.change(item, .follow(!item.following)) }
             }.keyboardShortcut("l", modifiers: [.command, .shift]).disabled(item == nil || reader?.writing == true)
             Divider()
+            Button("Mark All as Read") { reader?.markAllRead() }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(reader?.canMarkAll != true || reader?.writing == true)
+            Button("Mark Older Than This as Read") { reader?.markOlderRead() }
+                .keyboardShortcut("k", modifiers: [.command, .option])
+                .disabled(item == nil || reader?.canMarkAll != true || reader?.writing == true)
             Button("Mark Update Seen") {
                 if let item { reader?.markUpdateSeen(item) }
             }.keyboardShortcut("m", modifiers: [.command, .shift])

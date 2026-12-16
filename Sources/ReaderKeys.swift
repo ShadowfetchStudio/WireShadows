@@ -1,11 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Single-key reading shortcuts (J, K, Space, Shift-Space) that must never
-/// fire while the user types in a search field, form or sheet.
+/// Single-key reading shortcuts (J, K, N, M, S, O, Space, Shift-Space) that
+/// must never fire while the user types in a search field, form or sheet.
 @MainActor
 enum ReaderKeys {
-    enum Action: Equatable { case next, previous, pageDown, pageUp, biggerText }
+    enum Action: Equatable {
+        case next, previous, pageDown, pageUp, biggerText
+        case nextUnread, toggleRead, toggleSaved, openOriginal
+    }
 
     /// Decide what a key press means, or nil to let the system handle it.
     static func action(characters: String, modifiers: NSEvent.ModifierFlags, typing: Bool, sheet: Bool,
@@ -16,10 +19,26 @@ enum ReaderKeys {
         switch (characters.lowercased(), flags.contains(.shift)) {
         case ("j", false): return .next
         case ("k", false): return .previous
+        case ("n", false): return .nextUnread
+        case ("m", false): return .toggleRead
+        case ("s", false): return .toggleSaved
+        case ("o", false): return .openOriginal
         // With Full Keyboard Access, Space presses the focused button instead.
         case (" ", false): return buttonFocused ? nil : .pageDown
         case (" ", true): return buttonFocused ? nil : .pageUp
         default: return nil
+        }
+    }
+
+    /// M, S and O act on the selected story, like their ⌘ menu equivalents.
+    /// A key pressed while a change is saving is ignored, not queued, so a
+    /// second press never acts on the story's state from before the first.
+    static func perform(_ action: Action, on item: ReaderItem, reader: ReaderModel) {
+        switch action {
+        case .toggleRead: if !reader.writing { reader.change(item, .read(item.unread)) }
+        case .toggleSaved: if !reader.writing { reader.bookmark(item) }
+        case .openOriginal: if item.link != nil { reader.engine.openStory(item.article) }
+        default: break
         }
     }
 
@@ -136,6 +155,11 @@ struct ReaderKeyMonitor: NSViewRepresentable {
             switch action {
             case .next: reader.selectAdjacent(forward: true); return true
             case .previous: reader.selectAdjacent(forward: false); return true
+            case .nextUnread: reader.selectNextUnread(); return true
+            case .toggleRead, .toggleSaved, .openOriginal:
+                guard let item = reader.selected else { return false }
+                ReaderKeys.perform(action, on: item, reader: reader)
+                return true
             case .biggerText:
                 reader.engine.settings.adjustReaderSize(by: 1)
                 return true

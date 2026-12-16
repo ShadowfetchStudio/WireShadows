@@ -176,6 +176,24 @@ struct ReaderFilters: Equatable {
     }
 }
 
+/// The in-list banner offered after a bulk read change.
+struct ReadUndoOffer: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+}
+
+/// One bulk read change on the undo stack. `receipt` always describes the
+/// latest application, so undo and redo can alternate.
+@MainActor
+final class ReadMark {
+    var receipt: ReadReceipt
+    let selection: String?
+    init(receipt: ReadReceipt, selection: String?) {
+        self.receipt = receipt
+        self.selection = selection
+    }
+}
+
 @MainActor
 final class ReaderModel: ObservableObject {
     let engine: NewsEngine
@@ -184,6 +202,7 @@ final class ReaderModel: ObservableObject {
         didSet {
             guard filters != oldValue else { return }
             markTask?.cancel()
+            keptVisible = nil
             resetPaging()
             reload(debounce: oldValue.text != filters.text || oldValue.source != filters.source)
         }
@@ -201,10 +220,14 @@ final class ReaderModel: ObservableObject {
     @Published var focusSearch = 0
     /// Drives the toolbar search field (⌘F).
     @Published var searchPresented = false
+    @Published private(set) var undoOffer: ReadUndoOffer?
+    /// The window's undo stack (⌘Z), supplied by the view.
+    weak var undoManager: UndoManager?
     private struct PageTarget {
         let cursors: [ReaderCursor]
         let selectLast: Bool
         let adjacent: Bool
+        var select: String?
     }
     private var retryTarget: PageTarget?
     private var cursors: [ReaderCursor] = []
@@ -213,6 +236,15 @@ final class ReaderModel: ObservableObject {
     private var loadTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var markTask: Task<Void, Never>?
+    private var offerTask: Task<Void, Never>?
+    private var offered: ReadMark?
+    /// Writes run one at a time, in order. None is dropped.
+    private var writeChain: Task<Void, Never>?
+    private var pendingWrites = 0
+    private var locating = false
+    /// Marked read on selection while the Unread filter is on. It stays listed
+    /// until the selection moves, so the row doesn't vanish under the reader.
+    private(set) var keptVisible: String?
     private var request = 0
     private var requestedInbox = false
 
@@ -231,6 +263,7 @@ final class ReaderModel: ObservableObject {
         guard section != value else { return }
         if let selection { remembered[section] = selection }
         markTask?.cancel()
+        keptVisible = nil
         section = value
         selection = remembered[value]
         items = []
@@ -320,15 +353,8 @@ final class ReaderModel: ObservableObject {
         request &+= 1
         let token = request
         guard !engine.isRestoring else { return }
-        let ids: Set<String>?
         let all = engine.currentIDs
-        if current {
-            var visible = engine.enabledIDs(in: section.desk ?? filters.desk)
-            if filters.changesOnly { visible.subtract(engine.carriedIDs) }
-            ids = visible
-        } else { ids = nil }
-        let query = filters.query(section: section, sort: engine.settings.readerSort, cursor: proposed.last,
-                                  ids: ids, now: anchor)
+        let query = viewQuery(cursor: proposed.last)
         let journal = engine.stories
         loading = true
         problem = ""
@@ -358,7 +384,8 @@ final class ReaderModel: ObservableObject {
                 self.counts = totals
                 self.next = result.next
                 if let target {
-                    let id = target.selectLast ? self.items.last?.id : self.items.first?.id
+                    let edge = target.selectLast ? self.items.last?.id : self.items.first?.id
+                    let id = target.select.flatMap { wanted in self.items.contains { $0.id == wanted } ? wanted : nil } ?? edge
                     if target.adjacent, let id { self.select(id) }
                     else { self.selection = id }
                 } else if !self.items.contains(where: { $0.id == self.selection }) {
@@ -382,6 +409,19 @@ final class ReaderModel: ObservableObject {
                 self.problem = "Couldn’t load the library. Check Operations, then retry."
             }
         }
+    }
+
+    /// The current section, filters and sort as a journal query.
+    private func viewQuery(cursor: ReaderCursor?) -> ReaderQuery {
+        var ids: Set<String>?
+        if current {
+            var visible = engine.enabledIDs(in: section.desk ?? filters.desk)
+            if filters.changesOnly { visible.subtract(engine.carriedIDs) }
+            ids = visible
+        }
+        var query = filters.query(section: section, sort: engine.settings.readerSort, cursor: cursor, ids: ids, now: anchor)
+        if filters.unread { query.keep = keptVisible }
+        return query
     }
 
     /// Search text from the toolbar. Typing anywhere opens Search, keeping the text.
@@ -413,27 +453,46 @@ final class ReaderModel: ObservableObject {
     func select(_ id: String?) {
         guard let id, let item = items.first(where: { $0.id == id }) else { return }
         markTask?.cancel()
+        // The kept row leaves the Unread list at the next reload, not now,
+        // so moving with J or N never shifts the rows under the pointer.
+        if id != keptVisible { keptVisible = nil }
         selection = id
-        guard engine.settings.markOnSelection, item.unread, !filters.unread else { return }
+        guard engine.settings.markOnSelection, item.unread else { return }
         markTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
             guard let self, self.selection == id, self.selected?.revision == item.revision,
                   self.engine.settings.markOnSelection, self.selected?.unread == true else { return }
+            if self.filters.unread { self.keptVisible = id }
             self.change(item, .read(true))
         }
     }
 
-    private func write(_ operation: @escaping @Sendable (StoryStore) throws -> Void) {
-        guard !writing else { return }
-        markTask?.cancel()
+    /// Run journal writes one at a time. A write requested while another is
+    /// running waits its turn instead of being dropped.
+    private func enqueue(_ job: @escaping @MainActor () async -> Void) {
+        pendingWrites += 1
         writing = true
+        let previous = writeChain
+        writeChain = Task { [weak self] in
+            await previous?.value
+            await job()
+            guard let self else { return }
+            self.pendingWrites -= 1
+            if self.pendingWrites == 0 { self.writing = false }
+            self.load(keepPosition: true)
+        }
+    }
+
+    private func write<T: Sendable>(_ operation: @escaping @Sendable (StoryStore) throws -> T,
+                                    then: @escaping @MainActor (T) -> Void = { _ in }) {
         let store = engine.stories
-        Task {
-            do { try await Task.detached(priority: .userInitiated) { try operation(store) }.value }
-            catch LibraryFailure.conflict(let detail) { toast(detail) }
-            catch { toast("This change couldn’t be saved. Check storage in Operations.") }
-            writing = false
-            load(keepPosition: true)
+        enqueue { [weak self] in
+            do {
+                let value = try await Task.detached(priority: .userInitiated) { try operation(store) }.value
+                then(value)
+            }
+            catch LibraryFailure.conflict(let detail) { self?.toast(detail) }
+            catch { self?.toast("This change couldn’t be saved. Check storage in Operations.") }
         }
     }
 
@@ -441,10 +500,135 @@ final class ReaderModel: ObservableObject {
         write { db in try db.changeReader(item.id, revision: item.revision, action) }
     }
 
-    func markPageRead(_ items: [ReaderItem]) {
-        let targets = items.filter(\.unread).map { (id: $0.id, revision: $0.revision) }
-        guard !targets.isEmpty else { return }
-        write { db in try db.markPageRead(targets) }
+    var canMarkAll: Bool { !items.isEmpty && !loading && !engine.isRestoring && panel == nil }
+
+    /// Mark every unread story in this view as read: all pages, not just this one.
+    func markAllRead() { markRead(from: nil) }
+
+    /// Mark `item` (the selection by default) and every story below it as read.
+    func markOlderRead(_ item: ReaderItem? = nil) {
+        guard let item = item ?? selected else { return }
+        markRead(from: item.cursor)
+    }
+
+    private func markRead(from start: ReaderCursor?) {
+        guard canMarkAll else { return }
+        markTask?.cancel()
+        let query = viewQuery(cursor: nil)
+        let boundary = counts.latestEvent
+        let selection = self.selection
+        write({ db in try db.markRead(matching: query, from: start, throughEvent: boundary) }) { [weak self] receipt in
+            guard let self else { return }
+            guard !receipt.entries.isEmpty else {
+                self.toast(start == nil ? "No unread stories here." : "No unread stories from here down.")
+                return
+            }
+            let mark = ReadMark(receipt: receipt, selection: selection)
+            self.registerUndo(mark, restoring: true)
+            self.offer(mark)
+        }
+    }
+
+    /// Undo from the banner. Same result as ⌘Z for this change.
+    func undoOffered() {
+        guard let mark = offered else { return }
+        undoManager?.removeAllActions(withTarget: mark)
+        apply(mark, read: false)
+    }
+
+    /// Register the inverse of the change just made. Called synchronously
+    /// inside undo and redo, so the undo manager files it on the right stack.
+    private func registerUndo(_ mark: ReadMark, restoring: Bool) {
+        guard let undoManager else { return }
+        // Tests use a manager without event grouping.
+        let group = !undoManager.groupsByEvent && !undoManager.isUndoing && !undoManager.isRedoing
+        if group { undoManager.beginUndoGrouping() }
+        // The undo manager doesn't retain its target. The handler holds the
+        // mark, so it lives exactly as long as this entry on the stack.
+        undoManager.registerUndo(withTarget: mark) { [weak self] _ in
+            MainActor.assumeIsolated { self?.apply(mark, read: !restoring) }
+        }
+        if !undoManager.isUndoing && !undoManager.isRedoing {
+            undoManager.setActionName(restoring ? "Mark as Read" : "Restore Unread")
+        }
+        if group { undoManager.endUndoGrouping() }
+    }
+
+    /// Restore (read: false) or re-apply (read: true) a bulk change, persisted.
+    private func apply(_ mark: ReadMark, read: Bool) {
+        markTask?.cancel()
+        clearOffer()
+        registerUndo(mark, restoring: read)
+        let store = engine.stories
+        enqueue { [weak self] in
+            let receipt = mark.receipt
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try read ? store.redoRead(receipt) : store.undoRead(receipt)
+                }.value
+                mark.receipt = result
+                guard let self else { return }
+                if !read, let selection = mark.selection { self.selection = selection }
+                let count = ReaderText.quantity(result.entries.count, "story", "stories")
+                self.toast(read ? "Marked \(count) read" : "Restored \(count) to unread")
+            } catch { self?.toast("This change couldn’t be saved. Check storage in Operations.") }
+        }
+    }
+
+    private func offer(_ mark: ReadMark) {
+        offered = mark
+        let text = "Marked \(ReaderText.quantity(mark.receipt.entries.count, "story", "stories")) read"
+        undoOffer = ReadUndoOffer(text: text)
+        AccessibilityNotification.Announcement(text + ". Undo with Command-Z.").post()
+        offerTask?.cancel()
+        offerTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            self?.clearOffer()
+        }
+    }
+
+    private func clearOffer() {
+        offerTask?.cancel()
+        offered = nil
+        undoOffer = nil
+    }
+
+    /// N: the next unread story in this view, across pages, wrapping to the top.
+    func selectNextUnread() {
+        guard !loading, !locating, !engine.isRestoring else { return }
+        let start = items.firstIndex { $0.id == selection }.map { $0 + 1 } ?? 0
+        if let next = items[start...].first(where: \.unread) {
+            select(next.id)
+            return
+        }
+        let query = viewQuery(cursor: nil)
+        let after = items.last?.cursor
+        let current = selection
+        let journal = engine.stories
+        locating = true
+        Task { [weak self] in
+            let search = Task.detached(priority: .userInitiated) {
+                try journal.nextUnread(query, after: after, excluding: current)
+                    ?? journal.nextUnread(query, after: nil, excluding: current)
+            }
+            let outcome = await search.result
+            guard let self else { return }
+            self.locating = false
+            guard case .success(let location) = outcome else {
+                self.toast("Couldn’t look for unread stories. Check storage in Operations.")
+                return
+            }
+            guard let found = location else {
+                self.toast(self.selected?.unread == true ? "No other unread stories here." : "No unread stories here.")
+                return
+            }
+            if found.pages == self.cursors, self.items.contains(where: { $0.id == found.id }) {
+                self.select(found.id)
+            } else {
+                self.markTask?.cancel()
+                self.load(target: PageTarget(cursors: found.pages, selectLast: false, adjacent: true, select: found.id))
+            }
+        }
     }
 
     func bookmark(_ item: ReaderItem) {

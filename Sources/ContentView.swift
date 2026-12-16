@@ -6,6 +6,7 @@ struct ContentView: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject var reader: ReaderModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
     @State private var showReadingOptions = false
     @State private var columns: NavigationSplitViewVisibility = .all
     @SceneStorage("readerSection") private var sectionKey = ReaderSection.today.storageKey
@@ -61,6 +62,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: reader.section) { sectionKey = reader.section.storageKey }
+        .onChange(of: undoManager, initial: true) { reader.undoManager = undoManager }
         .onChange(of: engine.libraryRevision) { reader.reload() }
         .onChange(of: engine.isRestoring) { if !engine.isRestoring { reader.reload() } }
         .onChange(of: settings.enabledDesks) {
@@ -243,6 +245,9 @@ struct ReaderActions: View {
         if item.followUpdate {
             Button("Mark Update Seen") { reader.markUpdateSeen(item) }.disabled(reader.loading || reader.writing)
         }
+        Button("Mark Older Than This as Read") { reader.markOlderRead(item) }
+            .disabled(!reader.canMarkAll || reader.writing)
+        Button("Mark All as Read") { reader.markAllRead() }.disabled(!reader.canMarkAll || reader.writing)
         Divider()
         Button("Edit Story and Drafts…") { reader.panel = .editor(item.id) }
         Button("Repair Grouping…") { reader.panel = .repair(item.id) }.disabled(reader.engine.working)

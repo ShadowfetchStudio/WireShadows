@@ -121,6 +121,10 @@ import WireFeedTransport
             try output(try await ReaderWorkflow.paging())
             return
         }
+        if args[1] == "triage-workflow" {
+            try output(try await ReaderWorkflow.triage())
+            return
+        }
         if args[1] == "reader-workflow" {
             try output(try await ReaderWorkflow.run(visit: args[2] == "visit", stub: args[2] == "handoff" ? args[3] : nil))
             return
@@ -596,6 +600,47 @@ enum ReaderUILogic {
             "command_equals": "\(K.action(characters: "=", modifiers: .command, typing: true, sheet: false).map { "\($0)" } ?? "nil")",
             "field_editor_typing": K.isTyping(NSTextView()),
         ]
+        func act(_ key: String, _ modifiers: NSEvent.ModifierFlags = [], typing: Bool = false, sheet: Bool = false,
+                 button: Bool = false) -> String {
+            K.action(characters: key, modifiers: modifiers, typing: typing, sheet: sheet, buttonFocused: button)
+                .map { "\($0)" } ?? "nil"
+        }
+        // Triage letters, and every way they must stay out of the way.
+        let search = NSSearchField()
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        let triage: [String: Any] = [
+            "n": act("n"), "m": act("m"), "s": act("s"), "o": act("o"), "caps_m": act("M"),
+            "button_m": act("m", button: true),
+            "typing_n": act("n", typing: true), "typing_m": act("m", typing: true),
+            "typing_s": act("s", typing: true), "typing_o": act("o", typing: true),
+            "search_field_typing": K.isTyping(search), "search_editor_typing": K.isTyping(editor),
+            "sheet_m": act("m", sheet: true), "sheet_n": act("n", sheet: true),
+            "shift_m": act("m", .shift), "shift_n": act("n", .shift), "option_s": act("s", .option),
+            "control_o": act("o", .control), "command_k": act("k", .command), "command_m": act("m", .command),
+            "button_not_typing": !K.isTyping(NSButton()),
+        ]
+        // New libraries mark on selection. Existing preferences never change.
+        let domain = "ai.shadowfetch.wireshadows.test.ui-logic-defaults"
+        let store = UserDefaults(suiteName: domain)!
+        store.removePersistentDomain(forName: domain)
+        let fresh = SettingsStore(defaults: store, values: [:])
+        let before = fresh.markOnSelection
+        fresh.beginProfile(libraryID: UUID())
+        let reopened = SettingsStore(defaults: store, values: store.persistentDomain(forName: domain) ?? [:])
+        let recovered = SettingsStore(defaults: store, values: [:])
+        recovered.beginProfile(recovered: true)
+        let defaultsResult: [String: Bool] = [
+            "welcome_off": !before, "fresh_on": fresh.markOnSelection, "fresh_persisted": reopened.markOnSelection,
+            "saved_off_kept": !SettingsStore(defaults: store, values: ["setupCompleted": true, "markOnSelection": false])
+                .markOnSelection,
+            "saved_on_kept": SettingsStore(defaults: store, values: ["setupCompleted": true, "markOnSelection": true])
+                .markOnSelection,
+            "upgrade_without_key_off": !SettingsStore(defaults: store, values: ["setupCompleted": true, "autoRefresh": true])
+                .markOnSelection,
+            "recovered_off": !recovered.markOnSelection,
+        ]
+        store.removePersistentDomain(forName: domain)
         // Page a flipped 1000-pt document in a 300-pt viewport.
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
         final class Flipped: NSView { override var isFlipped: Bool { true } }
@@ -628,6 +673,6 @@ enum ReaderUILogic {
                 "health_missing": SourceHealthSummary.find("Nobody", in: [["source": "Somebody"]]) == nil,
                 "starter_desks": Desk.starter.map(\.rawValue).sorted(),
                 "fresh_default_desks": settings.enabledDesks.map(\.rawValue).sorted(),
-                "sizes": sizes, "persisted_size": persisted]
+                "sizes": sizes, "persisted_size": persisted, "triage_keys": triage, "mark_defaults": defaultsResult]
     }
 }

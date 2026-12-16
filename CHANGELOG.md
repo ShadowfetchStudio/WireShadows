@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- Mark every story in the current view as read with ⌘K, or the selected story and those below it with ⌥⌘K. Both cover all pages and filters. A banner offers Undo, and ⌘Z restores exactly the earlier read marks. Mark Page Read and its confirmation are gone.
+- Triage from the keyboard: N opens the next unread story (wrapping to the top), M toggles read, S saves and O opens the original. Single keys never act while you type.
+- New libraries mark a story read 750 ms after you select it. Existing libraries keep their setting. Under the Unread filter the story now gets marked too and stays listed until you move on.
+- A change made while another was saving, such as a delayed read mark, now waits its turn instead of being dropped.
+- No data migration or new dependency.
+
 ## WireShadows 1.7.1 (build 9, local candidate)
 
 - Review followed changes directly in Timeline with ⇧⌘2. Unseen revisions have a text label. Mark Seen (⇧⌘M) acknowledges the displayed revision without clearing saved-search alerts or changing the read mark.

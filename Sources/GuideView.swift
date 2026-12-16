@@ -40,6 +40,7 @@ enum GuideTopic: String, Identifiable, CaseIterable {
         case .reading:
             [
                 ("Read a source", "Choose a headline, then use Story to read its attributed excerpt. Open Original visits the publisher in your browser. Use Reading Options in the toolbar for typeface, text size and compact rows. Settings → Reading also controls ordering and automatic read marks."),
+                ("Catch up quickly", "Press N for the next unread story, M to mark read or unread, S to save and O to open the original. Single keys never act while you type. Mark All as Read (⌘K) covers every page of the current view and filters. Mark Older Than This (⌥⌘K) covers the selected story and those below it. Undo either with ⌘Z or the Undo button."),
                 ("Save or follow", "Save adds a research bookmark. Follow tracks updates even after an item leaves Today. Use ⇧⌘2 to review all followed updates in Timeline. Mark Seen (⇧⌘M) acknowledges the displayed story through its current revision. Your read mark stays separate."),
                 ("Compare and track changes", "Reports places two accounts side by side when there’s room. Use the selectors to compare other reports. Similar wording may come from a shared wire service. Timeline shows retained revisions."),
                 ("Search offline", "Press ⌘F and type in the toolbar search field to find a headline, excerpt or publisher across your library. Narrow results by source, desk, date and reading state. Clear All resets filters.")
@@ -84,10 +85,13 @@ enum GuideTopic: String, Identifiable, CaseIterable {
             [
                 ("Refresh", "⌘R"), ("Search", "⌘F"), ("Today", "⌘1"), ("Following", "⌘2"), ("Saved", "⌘3"),
                 ("Search section", "⌘4"), ("First five desks", "⌘5 … ⌘9"),
-                ("Next or previous story", "J  K"), ("Page through a story", "Space  ⇧Space"),
-                ("Move through the focused list", "↑  ↓"), ("Open original", "⌘O"), ("Save or remove", "⌘S"),
+                ("Next story, previous story or next unread", "J  K  N"),
+                ("Page through a story", "Space  ⇧Space"),
+                ("Move through the focused list", "↑  ↓"), ("Open original", "O  ⌘O"), ("Save or remove", "S  ⌘S"),
                 ("Bigger, smaller or actual size text", "⌘+  ⌘−  ⌘0"), ("Show or hide the inspector", "⌃⌘I"),
-                ("Mark read or unread", "⇧⌘U"), ("Follow or unfollow", "⇧⌘L"), ("Research Library", "⌘L"),
+                ("Mark read or unread", "M  ⇧⌘U"), ("Mark all in this view as read", "⌘K"),
+                ("Mark the selected story and older as read", "⌥⌘K"), ("Undo marking", "⌘Z"),
+                ("Follow or unfollow", "⇧⌘L"), ("Research Library", "⌘L"),
                 ("Reading Digest", "⇧⌘D"), ("Edit Story and Drafts", "⇧⌘E"),
                 ("Copy X draft", "⇧⌘C"), ("Review Hermes handoff", "⇧⌘H"),
                 ("Settings", "⌘,"), ("Reopen WireShadows", "⌘N"), ("Help", "⌘/")

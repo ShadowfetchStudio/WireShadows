@@ -92,6 +92,18 @@ def test_reader_keyboard_restoration_and_inspector_logic(swift_harness):
     assert result["starter_desks"] == starter and result["fresh_default_desks"] == starter
     assert result["sizes"] == [18, 19, 20, 21, 22, 23, 24, 24, 24, 24, 17, 16, 15, 14, 13, 13, 13, 13]
     assert result["persisted_size"] == 13
+    # Triage letters act only outside text entry, sheets and modifier chords.
+    keys = result["triage_keys"]
+    assert {k: keys[k] for k in ("n", "m", "s", "o", "caps_m", "button_m")} == {
+        "n": "nextUnread", "m": "toggleRead", "s": "toggleSaved", "o": "openOriginal",
+        "caps_m": "toggleRead", "button_m": "toggleRead"}
+    blocked = [k for k in keys if k.startswith(("typing_", "sheet_", "shift_", "option_", "control_", "command_"))]
+    assert len(blocked) == 12 and all(keys[k] == "nil" for k in blocked), keys
+    assert keys["search_field_typing"] and keys["search_editor_typing"] and keys["button_not_typing"]
+    # Only a brand-new library turns on mark-on-selection.
+    assert result["mark_defaults"] == {
+        "welcome_off": True, "fresh_on": True, "fresh_persisted": True, "saved_off_kept": True,
+        "saved_on_kept": True, "upgrade_without_key_off": True, "recovered_off": True}
 
 
 def test_cancelled_read_releases_store_and_text_round_trips(swift_harness, tmp_path):

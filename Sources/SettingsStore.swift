@@ -245,6 +245,10 @@ final class SettingsStore: ObservableObject {
             if let value = prefs.markOnSelection { markOnSelection = value }
             if let value = prefs.showMenuExtra { showMenuExtra = value }
         }
+        // A brand-new library marks a story read 750 ms after it is selected.
+        // Restored and imported libraries keep their saved or imported choice,
+        // and init never changes an existing library's preference.
+        if !recovered, preferences?.markOnSelection == nil { markOnSelection = true }
         if let importedFeeds {
             // Even when the owner elects to resume automatic refresh, imported
             // URLs stay paused until each source is explicitly enabled.
