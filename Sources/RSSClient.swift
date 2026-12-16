@@ -206,6 +206,17 @@ final class RSSParser: NSObject, XMLParserDelegate {
         return parser.items
     }
 
+    // Feeds never need a DTD. If a declaration gets past FeedXML.check, stop
+    // before the parser can define or load anything.
+    private func refuse(_ parser: XMLParser) { rejected = true; parser.abortParsing() }
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) { refuse(parser) }
+    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) { refuse(parser) }
+    func parser(_ parser: XMLParser, foundUnparsedEntityDeclarationWithName name: String, publicID: String?, systemID: String?, notationName: String?) { refuse(parser) }
+    func parser(_ parser: XMLParser, foundElementDeclarationWithName elementName: String, model: String) { refuse(parser) }
+    func parser(_ parser: XMLParser, foundAttributeDeclarationWithName attributeName: String, forElement elementName: String, type: String?, defaultValue: String?) { refuse(parser) }
+    func parser(_ parser: XMLParser, foundNotationDeclarationWithName name: String, publicID: String?, systemID: String?) { refuse(parser) }
+    func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? { refuse(parser); return nil }
+
     private func name(_ value: String) -> String { value.lowercased().split(separator: ":").last.map(String.init) ?? "" }
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         let tag = name(elementName)
@@ -269,23 +280,39 @@ final class RSSParser: NSObject, XMLParserDelegate {
 }
 
 enum FeedXML {
+    /// Built-in feeds may use any of these. Each keeps ASCII markup as single
+    /// ASCII bytes, so the byte gate below sees every "<!DOCTYPE" or "<!ENTITY".
+    /// Encodings such as UTF-7 and EBCDIC spell markup with other bytes.
+    private static let asciiCompatible: Set<String> = [
+        "utf-8", "utf8", "us-ascii", "ascii", "iso-8859-1", "iso-8859-2", "iso-8859-3", "iso-8859-4",
+        "iso-8859-5", "iso-8859-6", "iso-8859-7", "iso-8859-8", "iso-8859-9", "iso-8859-10",
+        "iso-8859-13", "iso-8859-14", "iso-8859-15", "iso-8859-16", "latin1", "latin-1",
+        "windows-1250", "windows-1251", "windows-1252", "windows-1253", "windows-1254",
+        "windows-1255", "windows-1256", "windows-1257", "windows-1258", "koi8-r", "koi8-u",
+        "shift_jis", "euc-jp", "euc-kr", "gb2312", "gbk", "gb18030", "big5"
+    ]
+
     /// OPML and custom feeds use UTF-8. Reject declarations before the
     /// parser has an opportunity to process entities or read external files.
     static func check(_ data: Data, strict: Bool) throws {
         guard !data.contains(0), data.range(of: Data("<!DOCTYPE".utf8)) == nil,
               data.range(of: Data("<!ENTITY".utf8)) == nil else { throw URLError(.cannotParseResponse) }
-        if strict {
-            guard let utf8 = String(data: data, encoding: .utf8) else { throw URLError(.cannotParseResponse) }
-            let start = utf8.drop(while: { $0 == "\u{FEFF}" || $0.isWhitespace })
-            if start.hasPrefix("<?xml") {
-                let declaration = String(start.prefix(512)).lowercased()
-                guard let end = declaration.range(of: "?>") else { throw URLError(.cannotParseResponse) }
-                let header = String(declaration[..<end.lowerBound])
-                if header.contains("encoding"),
-                   header.range(of: #"encoding\s*=\s*["'](utf-8|utf8|us-ascii)["']"#, options: .regularExpression) == nil {
-                    throw URLError(.cannotParseResponse)
-                }
-            }
-        }
+        // The byte gate only holds when markup is ASCII, so the document must
+        // open with an ASCII "<" and declare an ASCII-compatible encoding.
+        var body = data[...]
+        if body.starts(with: [0xEF, 0xBB, 0xBF]) { body = body.dropFirst(3) }
+        body = body.drop(while: { [0x20, 0x09, 0x0D, 0x0A].contains($0) })
+        guard body.first == UInt8(ascii: "<") else { throw URLError(.cannotParseResponse) }
+        if strict { guard String(data: data, encoding: .utf8) != nil else { throw URLError(.cannotParseResponse) } }
+        guard String(decoding: body.prefix(5), as: UTF8.self).lowercased() == "<?xml" else { return }
+        let declaration = String(decoding: body.prefix(512), as: UTF8.self).lowercased()
+        guard let end = declaration.range(of: "?>") else { throw URLError(.cannotParseResponse) }
+        let header = String(declaration[..<end.lowerBound])
+        guard header.contains("encoding") else { return }
+        guard let match = header.range(of: #"encoding\s*=\s*["'][a-z0-9._:-]+["']"#, options: .regularExpression)
+        else { throw URLError(.cannotParseResponse) }
+        let name = header[match].split(whereSeparator: { $0 == "\"" || $0 == "'" }).dropFirst().first.map(String.init) ?? ""
+        guard strict ? ["utf-8", "utf8", "us-ascii"].contains(name) : asciiCompatible.contains(name)
+        else { throw URLError(.cannotParseResponse) }
     }
 }

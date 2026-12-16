@@ -378,6 +378,14 @@ import WireFeedTransport
             } catch { try output(["error": "invalid feed"]) }
             return
         }
+        if args[1] == "rss-parse-ungated" {
+            // Skips FeedXML.check to prove the parser itself refuses DTD declarations.
+            let xml = XMLParser(data: try Data(contentsOf: URL(fileURLWithPath: args[2]))), delegate = RSSParser()
+            xml.delegate = delegate
+            xml.shouldResolveExternalEntities = false
+            xml.externalEntityResolvingPolicy = .never
+            try output(["parsed": xml.parse()]); return
+        }
         if args[1] == "rss" {
             let store = FreshnessStore(path: URL(fileURLWithPath: args[3]))
             let result = await RSSClient.fetch(desk: .science, lookbackHours: Double(args[4])!, maxItems: Int(args[5])!, store: store, feeds: [FeedSource(url: args[2], label: "Fixture")])

@@ -6,6 +6,7 @@
 - Triage from the keyboard: N opens the next unread story (wrapping to the top), M toggles read, S saves and O opens the original. Single keys never act while you type.
 - New libraries mark a story read 750 ms after you select it. Existing libraries keep their setting. Under the Unread filter the story now gets marked too and stays listed until you move on.
 - A change made while another was saving, such as a delayed read mark, now waits its turn instead of being dropped.
+- Built-in feeds declared in UTF-7, EBCDIC or another encoding that disguises markup are now refused, and the feed parser stops at any DTD declaration. Feeds in UTF-8, Latin, Windows and common CJK encodings still load.
 - No data migration or new dependency.
 
 ## WireShadows 1.7.1 (build 9, local candidate)

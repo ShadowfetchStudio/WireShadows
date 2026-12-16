@@ -961,6 +961,35 @@ def test_native_atom_markup_alternate_link_and_invalid_document(swift_harness, t
     assert swift(swift_harness, "rss-parse", feed)["error"] == "invalid feed"
 
 
+def _hidden_dtd_feeds():
+    dtd = '<!DOCTYPE rss [<!ENTITY secret "hidden entity text">]>'
+    body = dtd + '<rss><channel><item><title>Entity &secret; headline</title><link>https://example.com/a</link></item></channel></rss>'
+    # UTF-7 spells "<" and "!" as base64 runs, so no "<!DOCTYPE" bytes appear.
+    utf7 = body.encode("utf-7").replace(b"<!", b"+ADwAIQ-").replace(b"<", b"+ADw-")
+    return {
+        "utf7": b'<?xml version="1.0" encoding="UTF-7"?>' + utf7,
+        "ebcdic": ('<?xml version="1.0" encoding="IBM037"?>' + body).encode("cp037"),
+    }
+
+
+@pytest.mark.parametrize("name", ["utf7", "ebcdic"])
+def test_built_in_feed_dtd_hidden_by_encoding_is_rejected(swift_harness, tmp_path, name):
+    feed = tmp_path / "feed.xml"
+    feed.write_bytes(_hidden_dtd_feeds()[name])
+    assert swift(swift_harness, "rss-parse", feed) == {"error": "invalid feed"}
+    # The parser also refuses the declarations itself if the byte gate is bypassed.
+    assert swift(swift_harness, "rss-parse-ungated", feed) == {"parsed": False}
+
+
+@pytest.mark.parametrize("encoding", ["ISO-8859-1", "windows-1252", "utf-8"])
+def test_built_in_feed_keeps_ascii_compatible_encodings(swift_harness, tmp_path, encoding):
+    feed = tmp_path / "feed.xml"
+    xml = f'<?xml version="1.0" encoding="{encoding}"?><rss><channel><item><title>Café report</title><link>https://example.com/a</link></item></channel></rss>'
+    feed.write_bytes(("﻿" if encoding == "utf-8" else "").encode("utf-8") + xml.encode(encoding))
+    assert swift(swift_harness, "rss-parse", feed)["items"][0]["title"] == "Café report"
+    assert swift(swift_harness, "rss-parse-ungated", feed) == {"parsed": True}
+
+
 def test_official_x_weighted_conformance():
     from agent_newsbot.xtext import measure
     fixture = json.loads((ROOT / "tests/fixtures/twitter-weighted.json").read_text())
