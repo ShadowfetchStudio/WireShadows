@@ -10,11 +10,11 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ![The Today list and article reader with an attributed excerpt, reading controls, timeline and research tools](docs/images/reader.png)
 
-**Version 1.8.0 (build 10)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md)
+**Version 1.8.1 (build 11)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible R2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
 
-## What's new in 1.8.0
+## What's new in 1.8.1
 
-The first published release since 1.5.0. Mark everything in a view as read with ⌘K, or a story and everything below it with ⌥⌘K, and undo either with ⌘Z. Triage from the keyboard with N, M, S and O. Review followed changes in Timeline (⇧⌘2) and mark them seen (⇧⌘M). Choose a typeface, text size and compact list from Reading Options. Built-in feeds that hide markup behind unusual encodings are refused, and a damaged library is named as damaged and no longer written to. See the [full list of changes](CHANGELOG.md), including the unpublished 1.6 and 1.7 candidates this release contains.
+Crucible Round 2 maintenance release: read-only library queries no longer acquire write locks or fail during damaged-library write-stop, stale `N` next-unread lookups cancel cleanly on navigation, damaged snapshot restores surface recovery advice, oversized non-2xx HTTP error responses preserve status and `Retry-After`, bulk Redo (`⇧⌘Z`) is 2.27× faster at 50k stories, OPML import enforces DTD/entity refusal, and VoiceOver decorative symbols and sort/status labels are cleaned up. See the [full list of changes](CHANGELOG.md).
 
 ## Start reading
 
@@ -24,11 +24,11 @@ New to WireShadows? Click **Start Reading** on first launch and Today starts che
 
 [Download the latest release](https://github.com/ShadowfetchStudio/WireShadows/releases/latest). It requires an Apple Silicon Mac with macOS 14 or later.
 
-1. Download `WireShadows-1.8.0-macos-arm64-identity.zip` and `SHA256SUMS`. In the download folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS` and check that the ZIP reports `OK`.
-2. Double-click the ZIP. It expands to a `WireShadows-1.8.0-macos-arm64-identity` folder with the app, `READ-ME-FIRST.md` and the license. Move `WireShadows.app` to Applications. To upgrade, quit WireShadows first. Your library stays where it is.
+1. Download `WireShadows-1.8.1-macos-arm64-identity.zip` and `SHA256SUMS`. In the download folder, run `shasum -a 256 -c --ignore-missing SHA256SUMS` and check that the ZIP reports `OK`.
+2. Double-click the ZIP. It expands to a `WireShadows-1.8.1-macos-arm64-identity` folder with the app, `READ-ME-FIRST.md` and the license. Move `WireShadows.app` to Applications. To upgrade, quit WireShadows first. Your library stays where it is.
 3. Open WireShadows.
 
-The 1.8.0 build is signed for development with an Apple Development certificate (team MJ53Q33F9P) and the hardened runtime. It is **not notarized** by Apple, so Gatekeeper may block it on other Macs. If macOS says it can't verify the app, Control-click `WireShadows.app` in Applications, choose **Open**, then click **Open** again. If macOS still refuses, which newer versions do, click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** beside the WireShadows message and confirm. You only need to do this once. The [Mac installation guide](docs/MAC_INSTALL.md) shows how to check the signature and architecture. You can also build from trusted source.
+The 1.8.1 build is signed for development with an Apple Development certificate (team MJ53Q33F9P) and the hardened runtime. It is **not notarized** by Apple, so Gatekeeper may block it on other Macs. If macOS says it can't verify the app, Control-click `WireShadows.app` in Applications, choose **Open**, then click **Open** again. If macOS still refuses, which newer versions do, click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** beside the WireShadows message and confirm. You only need to do this once. The [Mac installation guide](docs/MAC_INSTALL.md) shows how to check the signature and architecture. You can also build from trusted source.
 
 ### Build from source
 
@@ -126,6 +126,6 @@ Open **Timeline** to see the newest retained change expanded. Compare earlier an
 
 ## Development
 
-WireShadows 1.8.0 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
+WireShadows 1.8.1 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

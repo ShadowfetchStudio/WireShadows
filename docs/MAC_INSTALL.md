@@ -5,7 +5,7 @@ Requires an Apple Silicon Mac running macOS 14 or later. The executable is ARM64
 ## Open the app
 
 1. Keep the ZIP, its checksum and `RELEASE-INFO.json` together. If you have `SHA256SUMS` and all listed files, run `shasum -a 256 -c SHA256SUMS` in that folder. Use a known, trusted copy of the checksum list.
-2. Expand the ZIP and inspect the release metadata. A build marked `identity`, such as `WireShadows-1.8.0-macos-arm64-identity.zip`, is signed for development with an Apple Development certificate for team MJ53Q33F9P and the hardened runtime. A build marked `ad-hoc`, such as the 1.5.0 download, has only a local signature with no developer identity. Neither kind is notarized by Apple, so Gatekeeper may block a downloaded copy on other Macs. The verification commands below check integrity, signature and architecture.
+2. Expand the ZIP and inspect the release metadata. A build marked `identity`, such as `WireShadows-1.8.1-macos-arm64-identity.zip`, is signed for development with an Apple Development certificate for team MJ53Q33F9P and the hardened runtime. A build marked `ad-hoc`, such as the 1.5.0 download, has only a local signature with no developer identity. Neither kind is notarized by Apple, so Gatekeeper may block a downloaded copy on other Macs. The verification commands below check integrity, signature and architecture.
 3. Run `WireShadows.app` directly or copy it to Applications. For an upgrade, first quit the running app, verify a backup and preserve the previous app separately. A copy of Agent News Bot may remain installed.
    - If macOS says it can't verify the app, Control-click `WireShadows.app`, choose **Open**, then click **Open** again.
    - If macOS still refuses, which newer versions do, click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway** beside the WireShadows message and confirm. You only need to do this once per copy.
@@ -28,7 +28,7 @@ codesign -dv --verbose=4 "$app"
 cat "$app/Contents/Resources/BuildInfo.json"
 ```
 
-Expect `arm64`, minimum OS `14.0` and identifier `ai.shadowfetch.wireshadows`. For releases from this project, match the commit and signing mode to the accompanying manifest. An `identity` build such as 1.8.0 also shows `TeamIdentifier=MJ53Q33F9P` and `flags=0x10000(runtime)` in the `codesign -dv` output. `spctl --assess` rejects it because it is not notarized.
+Expect `arm64`, minimum OS `14.0` and identifier `ai.shadowfetch.wireshadows`. For releases from this project, match the commit and signing mode to the accompanying manifest. An `identity` build such as 1.8.1 also shows `TeamIdentifier=MJ53Q33F9P` and `flags=0x10000(runtime)` in the `codesign -dv` output. `spctl --assess` rejects it because it is not notarized.
 
 ## Build from source
 

@@ -1,7 +1,7 @@
 ---
 name: wireshadows
 description: Pull new and updated news from the local WireShadows Mac app (RSS, AI, HN, Polymarket, markets, weather) over localhost HTTP.
-version: 1.8.0
+version: 1.8.1
 ---
 
 # WireShadows

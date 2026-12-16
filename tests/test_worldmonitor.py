@@ -1953,7 +1953,7 @@ def test_versioned_capabilities_and_error_contract(runtime,request,tmp_path,monk
         headers={'Authorization':'Bearer '+token}
         expected=capabilities();expected['implementation']=runtime
         if runtime == 'swift':
-            expected['app_version'] = '1.8.0'
+            expected['app_version'] = '1.8.1'
         response=requests.get(base+'/v1/capabilities',headers=headers,timeout=5)
         assert response.status_code==200 and response.json()==expected
         assert requests.get(base+'/v1/capabilities',headers={'X-Agent-Token':token},timeout=5).json()==expected

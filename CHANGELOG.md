@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## WireShadows 1.8.1 (2026-12-16)
+
+Build 11. Crucible Round 2 reliability, performance, security and accessibility improvements. Signed for development (Apple Development, team MJ53Q33F9P) with the hardened runtime; not notarized (see [Mac installation](docs/MAC_INSTALL.md)). See the [Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md) for verification details and remaining open gates.
+
+- Read-only database queries (`alerts`, `repairReceipt`, `reconcileGroups`, `researchContext`, and `SourceHealth.list`) no longer take write locks or fail under damaged-library write-stop, so intact tables remain readable during recovery.
+- Navigating away while searching for the next unread story (`N`) now cancels the in-flight lookup so stale results or toasts never clobber the new view.
+- Launching with a damaged library snapshot now names the damaged library and points to Help → Backups instead of showing a generic restore error.
+- Oversized non-2xx HTTP error responses in the feed transport stop buffering immediately while preserving the HTTP status code and `Retry-After` backoff header, and redirect bodies are discarded while following redirects.
+- Bulk Redo (`⇧⌘Z`) batches its SQLite lookup with `json_each` instead of an N+1 query loop, making a 50,000-story redo 2.27× faster (`499 ms → 220 ms`). Ingest payload preparation is also hoisted outside the exclusive write lock.
+- OPML import (`OutlineReader`) now enforces XML parser DTD and entity refusal callbacks matching the RSS parser.
+- Decorative SF Symbols in warning banners, footer status, and evidence cards are hidden from VoiceOver, and the Sort menu and footer status button now include explicit accessibility labels and hints.
+- No data migration or new dependency.
+
 ## WireShadows 1.8.0 (2026-12-16)
 
 Build 10. This is the first release published since 1.5.0. It also contains the 1.6.0, 1.6.1, 1.7.0 and 1.7.1 local candidates listed below, which were never published, so read those sections too if you are upgrading from 1.5.0. The app is signed for development (Apple Development, team MJ53Q33F9P) with the hardened runtime. It is not notarized, so macOS may block the first launch of a downloaded copy; see [Mac installation](docs/MAC_INSTALL.md). The [Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md) records how this build was tested and what is still open.
