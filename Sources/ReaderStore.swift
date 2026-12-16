@@ -28,6 +28,9 @@ struct ReaderQuery: Equatable, Sendable {
     var currentIDs: Set<String>?
     var cursor: ReaderCursor?
     var limit = 50
+    /// Under the Unread filter, a story that was just marked read on selection
+    /// stays listed until the selection moves on.
+    var keep: String?
 
     static func folded(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive],
@@ -155,6 +158,29 @@ struct ReaderCounts: Sendable, Equatable {
     var updates = 0
     var alerts = 0
     var hidden = Set<String>()
+    /// The journal's event high-water mark when the list was read. Bulk
+    /// marking stops here, so a revision that arrives afterwards stays unread.
+    var latestEvent: Int?
+}
+
+/// The read marks a bulk action replaced, so it can be undone exactly.
+struct ReadReceipt: Sendable, Equatable {
+    struct Entry: Sendable, Equatable {
+        let id: String
+        /// The revision this action marked read.
+        let revision: Int
+        /// The previous mark, or nil for a story that had none.
+        let readAt: String?
+        let readRevision: Int?
+    }
+    let markedAt: String
+    let entries: [Entry]
+}
+
+/// Where the next unread story is, and the page cursors that lead to it.
+struct ReaderLocation: Sendable, Equatable {
+    let id: String
+    let pages: [ReaderCursor]
 }
 
 enum ReaderChange: Sendable {
@@ -231,69 +257,223 @@ extension StoryStore {
                  ReaderQuery.folded(terms).replacingOccurrences(of: "\0", with: " ")])
     }
 
-    func readerPage(_ query: ReaderQuery) throws -> ReaderPage {
+    private static let readerJoins = """
+        FROM reader_catalog c JOIN stories s ON s.id=c.story_id
+          LEFT JOIN editorial e ON e.story_id=c.story_id
+          LEFT JOIN reader_story_state r ON r.story_id=c.story_id
+        """
+    private static let unreadClause = "(r.read_revision IS NULL OR c.revision>r.read_revision)"
+
+    private struct ReaderFilter {
+        var clauses: [String]
+        var args: [String]
+        let group: String
+        let ordering: String
+        var sql: String { clauses.isEmpty ? "1" : clauses.joined(separator: " AND ") }
+
+        /// Rows after `cursor` in list order, or from it onwards when inclusive.
+        mutating func after(_ cursor: ReaderCursor, inclusive: Bool = false) {
+            let last = inclusive ? ">=" : ">"
+            clauses.append("(\(group)>? OR (\(group)=? AND (c.sort_at<? OR (c.sort_at=? AND c.story_id\(last)?))))")
+            args += [cursor.group, cursor.group, String(cursor.time), String(cursor.time), cursor.id]
+        }
+    }
+
+    private func validate(_ query: ReaderQuery) throws {
         guard [query.text, query.source].allSatisfy({ $0.unicodeScalars.count <= 300 && !$0.contains("\0") }),
               (query.currentIDs?.count ?? 0) <= 1000 else { throw LibraryFailure.invalid("Filter is too long.") }
+    }
+
+    /// The view's filter, shared by paging, bulk marking and unread navigation.
+    /// Nil means the view is empty by definition (an empty current feed).
+    private func readerFilter(_ db: OpaquePointer, _ query: ReaderQuery) throws -> ReaderFilter? {
+        var clauses: [String] = [], args: [String] = []
+        if let ids = query.currentIDs {
+            guard !ids.isEmpty else { return nil }
+            clauses.append("c.story_id IN (SELECT value FROM json_each(?))")
+            args.append(try encode(ids.sorted()))
+        }
+        let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            clauses.append("instr(c.terms,?)>0")
+            args.append(ReaderQuery.folded(text))
+        }
+        if let desk = query.desk {
+            clauses.append("instr(c.desks,?)>0")
+            args.append("|\(desk.rawValue)|")
+        }
+        let source = query.source.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !source.isEmpty {
+            clauses.append("EXISTS (SELECT 1 FROM json_each(c.names) n WHERE instr(lower(n.value),lower(?))>0)")
+            args.append(source)
+        }
+        if !query.includeMuted, !(try run(db, "SELECT 1 FROM library_preferences WHERE kind='mute' LIMIT 1")).isEmpty {
+            clauses.append("""
+                EXISTS (SELECT 1 FROM json_each(c.names) n WHERE NOT EXISTS (
+                    SELECT 1 FROM library_preferences p WHERE p.kind='mute' AND p.name=n.value COLLATE NOCASE))
+                """)
+        }
+        if let since = query.since { clauses.append("c.sort_at>=?"); args.append(String(since.timeIntervalSince1970)) }
+        if let until = query.until { clauses.append("c.sort_at<?"); args.append(String(until.timeIntervalSince1970)) }
+        if query.unread {
+            if let keep = query.keep {
+                clauses.append("(\(Self.unreadClause) OR c.story_id=?)")
+                args.append(keep)
+            } else { clauses.append(Self.unreadClause) }
+        }
+        if query.saved { clauses.append("json_extract(e.payload,'$.bookmarked')=1") }
+        if query.following || query.updatesOnly { clauses.append("r.followed_at IS NOT NULL") }
+        if query.updatesOnly { clauses.append("c.event_seq>r.follow_seen_seq") }
+        let group: String
+        switch query.sort {
+        case .latest: group = "''"
+        case .source: group = "c.source"
+        case .desk: group = "c.desk"
+        }
+        let ordering = "ORDER BY \(query.sort == .latest ? "" : group + ",")c.sort_at DESC,c.story_id"
+        return ReaderFilter(clauses: clauses, args: args, group: group, ordering: ordering)
+    }
+
+    func readerPage(_ query: ReaderQuery) throws -> ReaderPage {
+        try validate(query)
         let limit = max(1, min(100, query.limit))
         return try withDB(readOnly: true) { db in
             try Task.checkCancellation()
-            var clauses: [String] = [], args: [String] = []
-            if let ids = query.currentIDs {
-                guard !ids.isEmpty else { return ReaderPage(items: [], next: nil) }
-                clauses.append("c.story_id IN (SELECT value FROM json_each(?))")
-                args.append(try encode(ids.sorted()))
-            }
-            let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty {
-                clauses.append("instr(c.terms,?)>0")
-                args.append(ReaderQuery.folded(text))
-            }
-            if let desk = query.desk {
-                clauses.append("instr(c.desks,?)>0")
-                args.append("|\(desk.rawValue)|")
-            }
-            let source = query.source.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !source.isEmpty {
-                clauses.append("EXISTS (SELECT 1 FROM json_each(c.names) n WHERE instr(lower(n.value),lower(?))>0)")
-                args.append(source)
-            }
-            if !query.includeMuted, !(try run(db, "SELECT 1 FROM library_preferences WHERE kind='mute' LIMIT 1")).isEmpty {
-                clauses.append("""
-                    EXISTS (SELECT 1 FROM json_each(c.names) n WHERE NOT EXISTS (
-                        SELECT 1 FROM library_preferences p WHERE p.kind='mute' AND p.name=n.value COLLATE NOCASE))
-                    """)
-            }
-            if let since = query.since { clauses.append("c.sort_at>=?"); args.append(String(since.timeIntervalSince1970)) }
-            if let until = query.until { clauses.append("c.sort_at<?"); args.append(String(until.timeIntervalSince1970)) }
-            if query.unread { clauses.append("(r.read_revision IS NULL OR c.revision>r.read_revision)") }
-            if query.saved { clauses.append("json_extract(e.payload,'$.bookmarked')=1") }
-            if query.following || query.updatesOnly { clauses.append("r.followed_at IS NOT NULL") }
-            if query.updatesOnly { clauses.append("c.event_seq>r.follow_seen_seq") }
-            let group: String
-            switch query.sort {
-            case .latest: group = "''"
-            case .source: group = "c.source"
-            case .desk: group = "c.desk"
-            }
-            if let cursor = query.cursor {
-                clauses.append("(\(group)>? OR (\(group)=? AND (c.sort_at<? OR (c.sort_at=? AND c.story_id>?))))")
-                args += [cursor.group, cursor.group, String(cursor.time), String(cursor.time), cursor.id]
-            }
-            let filter = clauses.isEmpty ? "1" : clauses.joined(separator: " AND ")
-            let ordering = query.sort == .latest ? "" : group + ","
+            guard var filter = try readerFilter(db, query) else { return ReaderPage(items: [], next: nil) }
+            if let cursor = query.cursor { filter.after(cursor) }
             let rows = try run(db, """
                 SELECT s.payload,json_extract(e.payload,'$.version'),json_extract(e.payload,'$.bookmarked'),
-                       r.read_revision,r.read_at,r.followed_at,r.follow_seen_seq,printf('%!.17g',c.sort_at),\(group),c.story_id
-                  FROM reader_catalog c JOIN stories s ON s.id=c.story_id
-                  LEFT JOIN editorial e ON e.story_id=c.story_id
-                  LEFT JOIN reader_story_state r ON r.story_id=c.story_id
-                 WHERE \(filter) ORDER BY \(ordering)c.sort_at DESC,c.story_id LIMIT ?
-                """, args + [String(limit + 1)])
+                       r.read_revision,r.read_at,r.followed_at,r.follow_seen_seq,printf('%!.17g',c.sort_at),\(filter.group),c.story_id
+                  \(Self.readerJoins)
+                 WHERE \(filter.sql) \(filter.ordering) LIMIT ?
+                """, filter.args + [String(limit + 1)])
             let items = try rows.prefix(limit).map { row in
                 try Task.checkCancellation()
                 return try ReaderItem(row: row, store: self)
             }
             return ReaderPage(items: items, next: rows.count > limit ? items.last?.cursor : nil)
+        }
+    }
+
+    /// Mark every unread story in the view as read, or only the stories from
+    /// `start` down. Stories changed after `throughEvent` stay unread. The
+    /// receipt records each previous mark so `undoRead` can restore it.
+    func markRead(matching query: ReaderQuery, from start: ReaderCursor? = nil,
+                  throughEvent: Int? = nil) throws -> ReadReceipt {
+        try validate(query)
+        var view = query
+        view.cursor = nil
+        view.keep = nil
+        return try withDB { db in
+            let now = String(Date().timeIntervalSince1970)
+            guard var filter = try readerFilter(db, view) else { return ReadReceipt(markedAt: now, entries: []) }
+            if !view.unread { filter.clauses.append(Self.unreadClause) }
+            if let start { filter.after(start, inclusive: true) }
+            if let throughEvent { filter.clauses.append("c.event_seq<=?"); filter.args.append(String(throughEvent)) }
+            let rows = try run(db, """
+                SELECT c.story_id,c.revision,CASE WHEN r.read_at IS NULL THEN NULL ELSE printf('%!.17g',r.read_at) END,
+                       r.read_revision
+                  \(Self.readerJoins)
+                 WHERE \(filter.sql) \(filter.ordering)
+                """, filter.args)
+            let entries = try rows.map { row -> ReadReceipt.Entry in
+                guard let revision = Int(row[1]) else { throw Failure.database }
+                return ReadReceipt.Entry(id: row[0], revision: revision, readAt: row[2].isEmpty ? nil : row[2],
+                                         readRevision: Int(row[3]))
+            }
+            try setRead(db, entries, at: now)
+            return ReadReceipt(markedAt: now, entries: entries)
+        }
+    }
+
+    /// Restore the marks a bulk action replaced. A story the reader marked
+    /// again since then keeps the newer mark. Returns what was restored.
+    func undoRead(_ receipt: ReadReceipt) throws -> ReadReceipt {
+        guard !receipt.entries.isEmpty else { return receipt }
+        return try withDB { db in
+            let list = try encode(receipt.entries.map { entry -> [Any] in
+                [entry.id, entry.revision, entry.readAt ?? NSNull(), entry.readRevision ?? NSNull()]
+            })
+            let match = """
+                FROM json_each(?) j WHERE r.story_id=json_extract(j.value,'$[0]')
+                 AND r.read_revision=json_extract(j.value,'$[1]') AND r.read_at=?
+                """
+            let ids = Set(try run(db, "SELECT r.story_id FROM reader_story_state r, json_each(?) j WHERE " +
+                                  "r.story_id=json_extract(j.value,'$[0]') AND r.read_revision=json_extract(j.value,'$[1]') " +
+                                  "AND r.read_at=?", [list, receipt.markedAt]).map { $0[0] })
+            try run(db, """
+                UPDATE reader_story_state AS r SET read_at=CAST(json_extract(j.value,'$[2]') AS REAL),
+                       read_revision=json_extract(j.value,'$[3]') \(match)
+                """, [list, receipt.markedAt])
+            try run(db, """
+                DELETE FROM reader_story_state WHERE read_at IS NULL AND followed_at IS NULL
+                   AND story_id IN (SELECT json_extract(value,'$[0]') FROM json_each(?))
+                """, [list])
+            return ReadReceipt(markedAt: receipt.markedAt, entries: receipt.entries.filter { ids.contains($0.id) })
+        }
+    }
+
+    /// Redo a bulk mark for stories that still have the restored mark and the
+    /// same revision. Returns a new receipt for the next undo.
+    func redoRead(_ receipt: ReadReceipt) throws -> ReadReceipt {
+        try withDB { db in
+            let now = String(Date().timeIntervalSince1970)
+            var entries: [ReadReceipt.Entry] = []
+            for entry in receipt.entries {
+                let row = try run(db, """
+                    SELECT c.revision,CASE WHEN r.read_at IS NULL THEN NULL ELSE printf('%!.17g',r.read_at) END,r.read_revision
+                      FROM reader_catalog c LEFT JOIN reader_story_state r ON r.story_id=c.story_id WHERE c.story_id=?
+                    """, [entry.id]).first
+                guard let row, Int(row[0]) == entry.revision, Int(row[2]) == entry.readRevision,
+                      (row[1].isEmpty ? nil : row[1]) == entry.readAt else { continue }
+                entries.append(entry)
+            }
+            try setRead(db, entries, at: now)
+            return ReadReceipt(markedAt: now, entries: entries)
+        }
+    }
+
+    private func setRead(_ db: OpaquePointer, _ entries: [ReadReceipt.Entry], at now: String) throws {
+        guard !entries.isEmpty else { return }
+        try run(db, """
+            INSERT INTO reader_story_state(story_id,read_at,read_revision)
+                SELECT json_extract(value,'$[0]'),?,json_extract(value,'$[1]') FROM json_each(?) WHERE true
+            ON CONFLICT(story_id) DO UPDATE SET read_at=excluded.read_at, read_revision=excluded.read_revision
+            """, [now, try encode(entries.map { [$0.id, $0.revision] as [Any] })])
+    }
+
+    /// The first unread story after `cursor` in list order (or from the top),
+    /// skipping `excluding`, with the cursors of the pages before it.
+    func nextUnread(_ query: ReaderQuery, after cursor: ReaderCursor?, excluding: String?) throws -> ReaderLocation? {
+        try validate(query)
+        let limit = max(1, min(100, query.limit))
+        var view = query
+        view.cursor = nil
+        return try withDB(readOnly: true) { db in
+            guard let base = try readerFilter(db, view) else { return nil }
+            var search = base
+            search.clauses.append(Self.unreadClause)
+            if let cursor { search.after(cursor) }
+            if let excluding { search.clauses.append("c.story_id<>?"); search.args.append(excluding) }
+            let columns = "SELECT \(base.group),printf('%!.17g',c.sort_at),c.story_id \(Self.readerJoins)"
+            guard let row = try run(db, "\(columns) WHERE \(search.sql) \(search.ordering) LIMIT 1", search.args).first,
+                  let time = Double(row[1]) else { return nil }
+            let target = ReaderCursor(group: row[0], time: time, id: row[2])
+            // Count the view's rows before the target to find its page.
+            var probe = ReaderFilter(clauses: [], args: [], group: base.group, ordering: base.ordering)
+            probe.after(target, inclusive: true)
+            var before = base
+            before.clauses.append("NOT " + probe.sql)
+            before.args += probe.args
+            let count = Int(try run(db, "SELECT count(*) \(Self.readerJoins) WHERE \(before.sql)", before.args)[0][0]) ?? 0
+            let pages = count / limit
+            guard pages > 0 else { return ReaderLocation(id: target.id, pages: []) }
+            let rows = try run(db, "\(columns) WHERE \(base.sql) \(base.ordering) LIMIT ?", base.args + [String(pages * limit)])
+            let cursors = try stride(from: limit - 1, to: rows.count, by: limit).map { index -> ReaderCursor in
+                guard let time = Double(rows[index][1]) else { throw Failure.database }
+                return ReaderCursor(group: rows[index][0], time: time, id: rows[index][2])
+            }
+            return ReaderLocation(id: target.id, pages: cursors)
         }
     }
 
@@ -309,7 +489,8 @@ extension StoryStore {
                        (SELECT count(*) FROM watch_matches WHERE seen_seq<seq),
                        (SELECT count(*) FROM editorial e
                           WHERE NOT EXISTS (SELECT 1 FROM reader_catalog c WHERE c.story_id=e.story_id)
-                            AND json_extract(e.payload,'$.bookmarked')=1)
+                            AND json_extract(e.payload,'$.bookmarked')=1),
+                       coalesce((SELECT seq FROM sqlite_sequence WHERE name='events'),(SELECT max(seq) FROM events),0)
                 """)[0].map { Int($0) ?? 0 }
             var hidden = Set<String>()
             if !currentIDs.isEmpty, !(try run(db, "SELECT 1 FROM library_preferences WHERE kind='mute' LIMIT 1")).isEmpty {
@@ -322,12 +503,12 @@ extension StoryStore {
                 hidden = Set(rows.map { $0[0] })
             }
             return ReaderCounts(saved: values[0], historicalSaved: values[4], followed: values[1],
-                                updates: values[2], alerts: values[3], hidden: hidden)
+                                updates: values[2], alerts: values[3], hidden: hidden, latestEvent: values[5])
         }
     }
 
-    /// The confirmation sheet pins the visible IDs and revisions. Abort the
-    /// entire page if a refresh or repair changed any of the selected stories.
+    /// Mark an exact set of story revisions. Abort the whole set if a refresh
+    /// or repair changed any of them. The reader now uses `markRead(matching:)`.
     func markPageRead(_ stories: [(id: String, revision: Int)]) throws {
         guard (1...100).contains(stories.count), Set(stories.map(\.id)).count == stories.count
         else { throw LibraryFailure.invalid("Select a single page of stories.") }

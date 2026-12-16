@@ -408,16 +408,6 @@ import WireFeedTransport
             do {
                 let id = request["id"] as? String ?? ""
                 let rev = request["revision"] as? Int ?? 1
-                switch request["action"] as? String {
-                case "page-read":
-                    let page = request["page"] as! [[String: Any]]
-                    try store.markPageRead(page.map { (id: $0["id"] as! String, revision: $0["revision"] as! Int) })
-                case "read": try store.changeReader(id, revision: rev, .read(request["value"] as! Bool))
-                case "follow": try store.changeReader(id, revision: rev, .follow(request["value"] as! Bool))
-                case "seen": try store.changeReader(id, revision: rev, .seen(request["event"] as! Int))
-                case "clear": try store.clearReadingHistory()
-                default: break
-                }
                 var query = ReaderQuery()
                 query.text = request["q"] as? String ?? ""
                 query.source = request["source"] as? String ?? ""
@@ -427,14 +417,49 @@ import WireFeedTransport
                 query.limit = request["limit"] as? Int ?? 50
                 query.currentIDs = (request["ids"] as? [String]).map(Set.init)
                 query.unread = request["unread"] as? Bool ?? false
+                query.keep = request["keep"] as? String
                 query.following = request["following"] as? Bool ?? false
                 query.updatesOnly = request["updates"] as? Bool ?? false
                 query.saved = request["saved"] as? Bool ?? false
                 query.includeMuted = request["include_muted"] as? Bool ?? false
                 query.sort = ReaderSort(rawValue: request["sort"] as? String ?? "") ?? .latest
-                if let cursor = request["cursor"] as? [String: Any] {
-                    query.cursor = try JSONDecoder().decode(ReaderCursor.self, from: JSONSerialization.data(withJSONObject: cursor))
+                func cursorArg(_ key: String) throws -> ReaderCursor? {
+                    guard let value = request[key] as? [String: Any] else { return nil }
+                    return try JSONDecoder().decode(ReaderCursor.self, from: JSONSerialization.data(withJSONObject: value))
                 }
+                func receiptArg() -> ReadReceipt {
+                    let value = request["receipt"] as! [String: Any]
+                    return ReadReceipt(markedAt: value["marked_at"] as! String, entries: (value["entries"] as! [[Any]]).map {
+                        ReadReceipt.Entry(id: $0[0] as! String, revision: $0[1] as! Int,
+                                          readAt: $0[2] as? String, readRevision: $0[3] as? Int)
+                    })
+                }
+                var extra: [String: Any] = [:]
+                func record(_ value: ReadReceipt) {
+                    extra["receipt"] = ["marked_at": value.markedAt, "entries": value.entries.map {
+                        [$0.id, $0.revision, $0.readAt ?? NSNull(), $0.readRevision ?? NSNull()] as [Any]
+                    }]
+                }
+                switch request["action"] as? String {
+                case "page-read":
+                    let page = request["page"] as! [[String: Any]]
+                    try store.markPageRead(page.map { (id: $0["id"] as! String, revision: $0["revision"] as! Int) })
+                case "read": try store.changeReader(id, revision: rev, .read(request["value"] as! Bool))
+                case "follow": try store.changeReader(id, revision: rev, .follow(request["value"] as! Bool))
+                case "seen": try store.changeReader(id, revision: rev, .seen(request["event"] as! Int))
+                case "clear": try store.clearReadingHistory()
+                case "mark-read":
+                    record(try store.markRead(matching: query, from: try cursorArg("from"), throughEvent: request["through"] as? Int))
+                case "undo-read": record(try store.undoRead(receiptArg()))
+                case "redo-read": record(try store.redoRead(receiptArg()))
+                case "next-unread":
+                    let found = try store.nextUnread(query, after: try cursorArg("after"), excluding: request["excluding"] as? String)
+                    extra["location"] = try found.map { [
+                        "id": $0.id, "pages": try JSONSerialization.jsonObject(with: JSONEncoder().encode($0.pages))
+                    ] as [String: Any] } ?? NSNull()
+                default: break
+                }
+                query.cursor = try cursorArg("cursor")
                 var times: [Double] = []
                 let start = Date()
                 let counts = try store.readerCounts()
@@ -453,7 +478,8 @@ import WireFeedTransport
                 let cursor: Any = try page.next.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? NSNull()
                 try output(["items":rows,"next":cursor,"times":times,"setup":setup,"saved":counts.saved,
                             "followed":counts.followed,"updates":counts.updates,"alerts":counts.alerts,
-                            "historicalSaved":counts.historicalSaved])
+                            "historicalSaved":counts.historicalSaved,"latest_event":counts.latestEvent ?? 0]
+                            .merging(extra) { $1 })
             } catch LibraryFailure.conflict { try output(["error":"conflict"]) }
               catch LibraryFailure.missing { try output(["error":"missing"]) }
               catch LibraryFailure.invalid { try output(["error":"invalid"]) }

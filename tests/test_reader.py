@@ -140,6 +140,114 @@ def test_mark_page_rolls_back_on_stale_selection(journal_runtime, reader):
     assert db.pending("reader") == before
 
 
+BULK_TITLES = ["Europa ice observations", "Ancient pine forests", "Computer chip design", "Biology of honeybees",
+               "Transit station reopens", "Mountain survey", "Harbor lighthouse restored", "Glacier retreat measured"]
+
+
+def bulk_library(db, count=7):
+    items = []
+    for i, title in enumerate(BULK_TITLES[:count]):
+        item = article(url=f"https://example.com/bulk-{i}", title=title, summary=f"Archive report {i}")
+        item["desk"] = "science" if i < 5 else "tech"
+        item["published"] = (NOW - timedelta(minutes=10 * i)).isoformat()
+        items.append(item)
+    rows = {row["url"]: row["id"] for row in db.ingest(items)}
+    assert len(rows) == count
+    return [rows[item["url"]] for item in items]
+
+
+def read_marks(path):
+    with sqlite3.connect(path) as conn:
+        return conn.execute("SELECT story_id,read_at,read_revision,followed_at,follow_seen_seq "
+                            "FROM reader_story_state ORDER BY story_id").fetchall()
+
+
+def unread_ids(reader, path, **query):
+    return {row["id"] for row in reader(path, unread=True, limit=100, **query)["items"]}
+
+
+@native
+def test_mark_all_covers_the_filtered_view_and_undo_restores_exact_marks(journal_runtime, reader):
+    db = journal_runtime
+    ids = bulk_library(db)
+    # Every kind of earlier state: read at an older revision, followed only, already read, none.
+    reader(db.path, action="read", id=ids[0], value=True)
+    db.ingest([article(url="https://example.com/bulk-0", title=BULK_TITLES[0], summary="Revised")])
+    reader(db.path, action="follow", id=ids[1], value=True)
+    reader(db.path, action="read", id=ids[2], value=True)
+    before = read_marks(db.path)
+    assert unread_ids(reader, db.path, desk="science") == {ids[0], ids[1], ids[3], ids[4]}
+
+    # A two-row page still marks every matching story, and nothing outside the filter.
+    marked = reader(db.path, action="mark-read", desk="science", limit=2)
+    receipt = marked["receipt"]
+    assert sorted(entry[0] for entry in receipt["entries"]) == sorted([ids[0], ids[1], ids[3], ids[4]])
+    first = next(entry for entry in receipt["entries"] if entry[0] == ids[0])
+    assert first[1] == 2 and first[2] is not None and first[3] == 1  # Marks revision 2, remembers revision 1.
+    assert unread_ids(reader, db.path, desk="science") == set()
+    assert unread_ids(reader, db.path) == {ids[5], ids[6]}
+
+    undone = reader(db.path, action="undo-read", receipt=receipt)
+    assert len(undone["receipt"]["entries"]) == 4 and read_marks(db.path) == before
+    redone = reader(db.path, action="redo-read", receipt=undone["receipt"])["receipt"]
+    assert len(redone["entries"]) == 4 and unread_ids(reader, db.path, desk="science") == set()
+    reader(db.path, action="undo-read", receipt=redone)
+    assert read_marks(db.path) == before
+
+    # A story changed by the reader after the bulk action keeps the newer state.
+    receipt = reader(db.path, action="mark-read", desk="science")["receipt"]
+    reader(db.path, action="read", id=ids[0], revision=2, value=False)
+    partial = reader(db.path, action="undo-read", receipt=receipt)["receipt"]
+    assert sorted(entry[0] for entry in partial["entries"]) == sorted([ids[1], ids[3], ids[4]])
+    marks = {row[0]: row for row in read_marks(db.path)}
+    assert ids[0] not in marks and marks[ids[1]] == [r for r in before if r[0] == ids[1]][0]
+
+
+@native
+def test_mark_older_stops_at_the_selection_and_skips_later_revisions(journal_runtime, reader):
+    db = journal_runtime
+    ids = bulk_library(db, count=5)
+    order = [row["id"] for row in reader(db.path, desk="science")["items"]]
+    second = reader(db.path, desk="science", limit=2)["next"]
+    receipt = reader(db.path, action="mark-read", desk="science", **{"from": second})["receipt"]
+    assert [entry[0] for entry in receipt["entries"]] == order[1:]
+    assert unread_ids(reader, db.path) == {order[0]}
+    reader(db.path, action="undo-read", receipt=receipt)
+    assert unread_ids(reader, db.path) == set(ids) and read_marks(db.path) == []
+
+    # A revision that arrives after the list was read stays unread.
+    boundary = reader(db.path)["latest_event"]
+    db.ingest([article(url="https://example.com/bulk-3", title=BULK_TITLES[3], summary="New detail")])
+    receipt = reader(db.path, action="mark-read", through=boundary)["receipt"]
+    assert ids[3] not in [entry[0] for entry in receipt["entries"]]
+    assert unread_ids(reader, db.path) == {ids[3]}
+
+
+@native
+def test_next_unread_finds_the_page_and_wraps(journal_runtime, reader):
+    db = journal_runtime
+    bulk_library(db, count=8)
+    order = [row["id"] for row in reader(db.path)["items"]]
+    cursors, cursor = [], None
+    for _ in range(3):
+        cursor = reader(db.path, limit=3, cursor=cursor)["next"]
+        cursors.append(cursor)
+    for sid in order[:6]:
+        reader(db.path, action="read", id=sid, value=True)
+    reader(db.path, action="read", id=order[7], value=True)
+    found = reader(db.path, action="next-unread", limit=3, after=cursors[0])["location"]
+    # order[6] is the first row of the third page, behind two page cursors.
+    assert found == {"id": order[6], "pages": cursors[:2]}
+    assert reader(db.path, action="next-unread", limit=3, after=cursors[1], excluding=order[6])["location"] is None
+    reader(db.path, action="read", id=order[1], value=False)
+    wrapped = reader(db.path, action="next-unread", limit=3, excluding=order[6])["location"]
+    assert wrapped == {"id": order[1], "pages": []}
+    # Filters apply: order[6] is on the tech desk.
+    assert reader(db.path, action="next-unread", desk="science", excluding=order[1])["location"] is None
+    # Under the Unread filter, a kept story stays listed after it is read.
+    assert unread_ids(reader, db.path, keep=order[0]) == {order[0], order[1], order[6]}
+
+
 @native
 def test_read_follow_and_seen_have_separate_revision_guards(journal_runtime, reader, tmp_path):
     db = journal_runtime
