@@ -115,12 +115,15 @@ struct ReaderListView: View {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel(engine.isFetching ? "Refreshing sources" : "Loading stories")
                 }
+                let canMark = reader.canMarkAll && !reader.writing
                 Button { reader.markAllRead() } label: {
+                    // A hierarchical secondary style looked disabled beside Filters.
                     Label("Mark All as Read", systemImage: "checkmark.circle")
-                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(.secondary)
+                        .labelStyle(.iconOnly).font(.title3)
+                        .foregroundStyle(canMark ? Color.secondary : Color(nsColor: .tertiaryLabelColor))
                 }
                 .buttonStyle(.borderless).frame(width: 28, height: 28)
-                .disabled(!reader.canMarkAll || reader.writing)
+                .disabled(!canMark)
                 .help("Mark every story in this view as read (⌘K). Undo with ⌘Z.")
                 Button { showFilters.toggle() } label: {
                     Label("Filters", systemImage: reader.filters.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")

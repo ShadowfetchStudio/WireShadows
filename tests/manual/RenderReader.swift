@@ -185,6 +185,31 @@ struct RenderReader {
         for _ in 0..<250 where reader.loading || reader.writing { try await Task.sleep(for: .milliseconds(20)) }
         guard reader.items.isEmpty, reader.counts.updates == 0 else { throw Failure.profile }
         try await draw(ReaderListView(reader: reader, engine: engine), "caught-up", 305, 680)
+
+        // Mark All (⌘K): the header button, then the undo banner it offers.
+        reader.navigate(.today)
+        for _ in 0..<250 where reader.loading { try await Task.sleep(for: .milliseconds(20)) }
+        guard reader.canMarkAll, reader.undoOffer == nil else { throw Failure.profile }
+        for mode in [AppearanceMode.light, .dark] {
+            NSApp.appearance = mode.nsAppearance
+            try await draw(ReaderListView(reader: reader, engine: engine), "mark-all-ready-" + mode.rawValue, 378, 680)
+        }
+        reader.markAllRead()
+        for _ in 0..<250 where reader.undoOffer == nil || reader.writing || reader.loading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        guard reader.undoOffer != nil, reader.items.allSatisfy({ !$0.unread }) else { throw Failure.profile }
+        for mode in [AppearanceMode.light, .dark] {
+            NSApp.appearance = mode.nsAppearance
+            try await draw(ReaderListView(reader: reader, engine: engine), "mark-all-undo-" + mode.rawValue, 378, 680)
+        }
+        reader.undoOffered()
+        for _ in 0..<250 where reader.writing || reader.loading || reader.items.allSatisfy({ !$0.unread }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        guard reader.undoOffer == nil, reader.items.contains(where: \.unread) else { throw Failure.profile }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try await draw(ReaderListView(reader: reader, engine: engine), "mark-all-restored", 378, 680)
     }
 
     static func draw<V: View>(_ content: V, _ name: String, _ width: CGFloat, _ height: CGFloat) async throws {

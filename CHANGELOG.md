@@ -8,6 +8,7 @@
 - A change made while another was saving, such as a delayed read mark, now waits its turn instead of being dropped.
 - Built-in feeds declared in UTF-7, EBCDIC or another encoding that disguises markup are now refused, and the feed parser stops at any DTD declaration. Feeds in UTF-8, Latin, Windows and common CJK encodings still load.
 - A damaged library file is now named as such, with recovery steps in Help → Backups and the Operations guide, instead of advice about storage limits. WireShadows then stops saving to that file so later read marks, edits and refreshes can't spread the damage.
+- The Mark All as Read button no longer looks unavailable when it can be used; it now matches Filters and dims only when disabled. VoiceOver announces the short notes shown at the top of the list, such as “No unread stories here.”
 - No data migration or new dependency.
 
 ## WireShadows 1.7.1 (build 9, local candidate)

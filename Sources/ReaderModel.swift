@@ -669,6 +669,8 @@ final class ReaderModel: ObservableObject {
 
     func toast(_ text: String) {
         message = text
+        // The note disappears after a few seconds; VoiceOver hears it either way.
+        AccessibilityNotification.Announcement(text).post()
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
