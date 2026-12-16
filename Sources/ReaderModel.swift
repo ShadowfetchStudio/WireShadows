@@ -234,6 +234,7 @@ final class ReaderModel: ObservableObject {
     private var remembered: [ReaderSection: String] = [:]
     private var anchor = Date()
     private var loadTask: Task<Void, Never>?
+    private var locateTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var markTask: Task<Void, Never>?
     private var offerTask: Task<Void, Never>?
@@ -350,6 +351,8 @@ final class ReaderModel: ObservableObject {
         retryTarget = nil
         let proposed = target?.cursors ?? cursors
         loadTask?.cancel()
+        locateTask?.cancel()
+        locating = false
         request &+= 1
         let token = request
         guard !engine.isRestoring else { return }
@@ -605,17 +608,22 @@ final class ReaderModel: ObservableObject {
         let after = items.last?.cursor
         let current = selection
         let journal = engine.stories
+        let token = request
         locating = true
-        Task { [weak self] in
+        locateTask?.cancel()
+        locateTask = Task { [weak self] in
             let search = Task.detached(priority: .userInitiated) {
                 try journal.nextUnread(query, after: after, excluding: current)
                     ?? journal.nextUnread(query, after: nil, excluding: current)
             }
-            let outcome = await search.result
+            let outcome: Result<ReaderLocation?, Error> = await withTaskCancellationHandler {
+                await search.result
+            } onCancel: { search.cancel() }
             guard let self else { return }
             self.locating = false
+            guard !Task.isCancelled, self.request == token else { return }
             guard case .success(let location) = outcome else {
-                if case .failure(let error) = outcome {
+                if case .failure(let error) = outcome, !(error is CancellationError) {
                     self.toast(StoryStore.advice(for: error, otherwise: "Couldn’t look for unread stories. Check storage in Operations."))
                 }
                 return

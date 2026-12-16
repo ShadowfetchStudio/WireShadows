@@ -19,6 +19,9 @@ struct WSFeedTransfer {
     atomic_bool cancelled;
     bool blocked;
     bool oversized;
+    bool error_body;
+    bool follow_redirects;
+    int status;
     size_t length;
     size_t headers;
     char etag[WS_FIELD_MAX + 1];
@@ -103,6 +106,16 @@ static int progress(void *context, curl_off_t total, curl_off_t received, curl_o
 
 static size_t body_bytes(char *ptr, size_t size, size_t n, void *context) {
     WSFeedTransfer *transfer = context;
+    // Redirect bodies are discarded while libcurl follows Location headers.
+    if (transfer->follow_redirects && transfer->status >= 300 && transfer->status < 400) {
+        return size * n;
+    }
+    // Do not buffer or reject oversized error bodies (e.g. 429/503 pages); stop
+    // reading immediately so the HTTP status code and Retry-After are preserved.
+    if (transfer->status > 0 && (transfer->status < 200 || transfer->status >= 300)) {
+        transfer->error_body = true;
+        return 0;
+    }
     if (size != 1 || n > WS_BODY_MAX - transfer->length) {
         transfer->oversized = true;
         return 0;
@@ -130,6 +143,17 @@ static size_t header_line(char *p, size_t size, size_t length, void *context) {
     // A redirect or an informational response starts a new header block.
     if (length >= 5 && !memcmp(p, "HTTP/", 5)) {
         transfer->etag[0] = transfer->modified[0] = transfer->retry_after[0] = 0;
+        transfer->status = 0;
+        transfer->error_body = false;
+        size_t pos = 5;
+        while (pos < length && p[pos] != ' ' && p[pos] != '\t') pos++;
+        while (pos < length && (p[pos] == ' ' || p[pos] == '\t')) pos++;
+        if (pos + 3 <= length &&
+            p[pos] >= '0' && p[pos] <= '9' &&
+            p[pos + 1] >= '0' && p[pos + 1] <= '9' &&
+            p[pos + 2] >= '0' && p[pos + 2] <= '9') {
+            transfer->status = (p[pos] - '0') * 100 + (p[pos + 1] - '0') * 10 + (p[pos + 2] - '0');
+        }
     }
     const char *names[] = {"ETag:", "Last-Modified:", "Retry-After:"};
     char *values[] = {transfer->etag, transfer->modified, transfer->retry_after};
@@ -176,6 +200,7 @@ int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
     SET(CURLOPT_PROTOCOLS_STR, "https");
     SET(CURLOPT_DISALLOW_USERNAME_IN_URL, 1L);
     SET(CURLOPT_FOLLOWLOCATION, redirect_timeout_ms > 0 ? 1L : 0L);
+    transfer->follow_redirects = redirect_timeout_ms > 0;
     SET(CURLOPT_REDIR_PROTOCOLS_STR, "https");
     SET(CURLOPT_MAXREDIRS, 4L);
     SET(CURLOPT_PROXY, "");
@@ -199,7 +224,11 @@ int ws_feed_get(WSFeedTransfer *transfer, const char *url, const char *agent,
     SET(CURLOPT_XFERINFODATA, transfer);
 #undef SET
     CURLcode code = curl_easy_perform(easy);
+    long resp = 0;
+    bool has_status = curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &resp) == CURLE_OK && resp > 0;
     if (atomic_load(&transfer->cancelled)) result = WS_FEED_CANCELLED;
+    else if (transfer->error_body && has_status && (resp < 200 || resp >= 300)) result = (int)resp;
+    else if (code == CURLE_FILESIZE_EXCEEDED && has_status && (resp < 200 || resp >= 300)) result = (int)resp;
     else if (transfer->oversized || code == CURLE_FILESIZE_EXCEEDED) result = WS_FEED_SIZE;
     else if (code == CURLE_OPERATION_TIMEDOUT) result = WS_FEED_TIMED_OUT;
     else if (code == CURLE_PEER_FAILED_VERIFICATION) result = WS_FEED_CERTIFICATE;

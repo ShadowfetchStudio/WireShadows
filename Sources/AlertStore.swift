@@ -43,7 +43,7 @@ extension StoryStore {
               let limit = Int(query["limit"] ?? "50"), (1...100).contains(limit),
               let offset = Int(query["offset"] ?? "0"), (0...100000).contains(offset),
               ["true","false"].contains(query["unread"] ?? "true"), (query["name"] ?? "").unicodeScalars.count <= 80 else { throw LibraryFailure.invalid("invalid alerts query") }
-        return try withDB { db in
+        return try withDB(readOnly: true) { db in
             var clauses = ["1=1"], args: [String] = []
             if let name = query["name"], !name.isEmpty { clauses.append("m.alert=?"); args.append(name) }
             if query["unread"] != "false" { clauses.append("m.seen_seq<m.seq") }

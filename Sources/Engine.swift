@@ -214,7 +214,7 @@ final class NewsEngine: ObservableObject {
             snapshot.update(articles: articles, desks: desks, fetchedAt: restored.fetchedAt)
             if lastChecked != nil { status = "Restored the previous snapshot. Refresh to check for changes." }
         } catch {
-            status = "Could not restore the snapshot. Check Operations or search your retained library."
+            status = StoryStore.advice(for: error, otherwise: "Could not restore the snapshot. Check Operations or search your retained library.")
         }
     }
 

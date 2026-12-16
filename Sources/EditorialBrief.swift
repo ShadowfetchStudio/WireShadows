@@ -114,7 +114,7 @@ enum EditorialBrief {
 
 extension StoryStore {
     func researchContext(_ id: String) throws -> (story: [String: Any], previous: [String: Any]?) {
-        try withDB { db in
+        try withDB(readOnly: true) { db in
             guard let row = try run(db, "SELECT payload,id FROM stories WHERE id=COALESCE((SELECT id FROM stories WHERE id=?),(SELECT story_id FROM identity_aliases WHERE alias=?))", [id,id]).first else { throw LibraryFailure.missing }
             let raw = try decode(row[0])
             let state = try run(db, "SELECT payload FROM editorial WHERE story_id=?", [row[1]]).first.map { try decode($0[0]) } ?? [:]

@@ -48,6 +48,16 @@ int main(void) {
     char next[] = "HTTP/2 200\r\n";
     assert(header_line(next, 1, strlen(next), state) == strlen(next));
     assert(!*ws_feed_etag(state) && !*ws_feed_retry_after(state));
+    // R2-D4: an oversized error response (non-2xx) must not mark oversized or lose Retry-After.
+    state->oversized = false;
+    state->length = 0;
+    char err_status[] = "HTTP/1.1 429 Too Many Requests\r\n";
+    char err_retry[] = "Retry-After: 120\r\n";
+    assert(header_line(err_status, 1, strlen(err_status), state) == strlen(err_status));
+    assert(header_line(err_retry, 1, strlen(err_retry), state) == strlen(err_retry));
+    assert(body_bytes(chunk, 1, sizeof chunk, state) == 0);
+    assert(!state->oversized);
+    assert(!strcmp(ws_feed_retry_after(state), "120"));
     assert(header_line(chunk, 1, WS_HEADERS_MAX + 1, state) == 0);
     assert(progress(state, 0, 0, 0, 0) == 0);
     ws_feed_cancel(state);

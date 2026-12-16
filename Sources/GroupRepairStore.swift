@@ -119,12 +119,12 @@ extension StoryStore {
     }
 
     func repairReceipt(_ operationID: String) throws -> [String: Any]? {
-        try withDB { db in try run(db, "SELECT result FROM group_repairs WHERE id=?", [operationID]).first.map { try decode($0[0]) } }
+        try withDB(readOnly: true) { db in try run(db, "SELECT result FROM group_repairs WHERE id=?", [operationID]).first.map { try decode($0[0]) } }
     }
 
     /// Callers apply expiry and desk caps after hydrating live identities. Historical snapshots stay intact.
     func reconcileGroups(_ stories: [[String: Any]]) throws -> [[String: Any]] {
-        try withDB { db in
+        try withDB(readOnly: true) { db in
             var queue = stories, visited = Set<String>(), result: [[String: Any]] = [], position = 0
             while position < queue.count {
                 let fallback = queue[position]; position += 1

@@ -450,11 +450,50 @@ import WireFeedTransport
             let page = attempt { _ = try store.readerPage(query) }
             let mark = attempt { _ = try store.markRead(matching: query, from: nil, throughEvent: nil) }
             let preflight = attempt { try store.storagePreflight() }
+            let alertsRead = attempt { _ = try store.alerts() }
+            let receiptRead = attempt { _ = try store.repairReceipt("missing-op") }
             let report = OperatorReport.read(stories: store, health: SourceHealth(path: URL(fileURLWithPath: args[3])))
             try output(["page": page, "mark": mark, "preflight": preflight,
+                        "alerts_read": alertsRead, "receipt_read": receiptRead,
                         "operations": (report["errors"] as? [String: String])?["storage"] ?? "",
                         "advice": StoryStore.advice(for: StoryStore.Failure.damaged, otherwise: "other"),
                         "other": StoryStore.advice(for: StoryStore.Failure.database, otherwise: "other")])
+            return
+        }
+        if args[1] == "stale-next-unread" {
+            let result = try await Task { @MainActor () async throws -> [String: Any] in
+                let engine = NewsEngine()
+                let reader = ReaderModel(engine: engine)
+                reader.navigate(.search)
+                for _ in 0..<200 where reader.loading { try await Task.sleep(for: .milliseconds(10)) }
+                guard let first = reader.items.first, let last = reader.items.last else { return ["error": "no items"] }
+                // Save one story, then mark all stories read except none in Search so nextUnread returns nil.
+                reader.bookmark(first)
+                for _ in 0..<200 where reader.writing || reader.loading { try await Task.sleep(for: .milliseconds(10)) }
+                _ = try engine.stories.markRead(matching: ReaderQuery(), from: nil, throughEvent: nil)
+                reader.reload()
+                for _ in 0..<200 where reader.loading { try await Task.sleep(for: .milliseconds(10)) }
+                reader.select(last.id)
+                // Trigger async nextUnread (will return nil and toast "No unread stories here."),
+                // then immediately navigate to Saved before the detached search returns.
+                reader.selectNextUnread()
+                reader.navigate(.saved)
+                for _ in 0..<200 {
+                    try await Task.sleep(for: .milliseconds(10))
+                    if !reader.loading && reader.section == .saved {
+                        try await Task.sleep(for: .milliseconds(150))
+                        break
+                    }
+                }
+                for _ in 0..<200 where reader.loading { try await Task.sleep(for: .milliseconds(10)) }
+                return [
+                    "section": reader.section.storageKey,
+                    "page": reader.page,
+                    "count": reader.items.count,
+                    "message": reader.message
+                ]
+            }.value
+            try output(result)
             return
         }
         if args[1] == "reader" {

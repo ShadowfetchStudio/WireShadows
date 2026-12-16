@@ -39,7 +39,7 @@ final class SourceHealth: @unchecked Sendable {
         guard let date = formatter.date(from: value) else { return 0 }
         return now + min(86400, max(0, date.timeIntervalSince1970 - now))
     }
-    private func transaction<T>(_ body: (OpaquePointer) throws -> T) throws -> T {
+    private func transaction<T>(readOnly: Bool = false, _ body: (OpaquePointer) throws -> T) throws -> T {
         try AppPaths.prepareDatabase(path)
         var handle: OpaquePointer?
         guard sqlite3_open(path.path, &handle) == SQLITE_OK, let db = handle else {
@@ -47,7 +47,8 @@ final class SourceHealth: @unchecked Sendable {
         }
         defer { sqlite3_close(db) }
         sqlite3_busy_timeout(db, 5000)
-        guard sqlite3_exec(db, "CREATE TABLE IF NOT EXISTS source_health (id TEXT PRIMARY KEY, payload TEXT NOT NULL); BEGIN IMMEDIATE", nil,nil,nil) == SQLITE_OK else { throw Failure.storage }
+        let begin = readOnly ? "BEGIN DEFERRED" : "CREATE TABLE IF NOT EXISTS source_health (id TEXT PRIMARY KEY, payload TEXT NOT NULL); BEGIN IMMEDIATE"
+        guard sqlite3_exec(db, begin, nil,nil,nil) == SQLITE_OK else { throw Failure.storage }
         do {
             let result = try body(db)
             guard sqlite3_exec(db,"COMMIT",nil,nil,nil) == SQLITE_OK else { throw Failure.storage }
@@ -95,8 +96,9 @@ final class SourceHealth: @unchecked Sendable {
     }
     func list(now: Double = Date().timeIntervalSince1970) throws -> [[String: Any]] {
         guard FileManager.default.fileExists(atPath:path.path) else { return [] }
-        return try transaction { db in
-            try query(db,"SELECT payload FROM source_health LIMIT 1025").map { publicRow(try decode($0),now:now) }
+        return try transaction(readOnly: true) { db in
+            guard !(try query(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='source_health'")).isEmpty else { return [] }
+            return try query(db,"SELECT payload FROM source_health LIMIT 1025").map { publicRow(try decode($0),now:now) }
                 .sorted { ($0["provider"] as? String ?? "",$0["source"] as? String ?? "",$0["id"] as? String ?? "") < ($1["provider"] as? String ?? "",$1["source"] as? String ?? "",$1["id"] as? String ?? "") }
         }
     }

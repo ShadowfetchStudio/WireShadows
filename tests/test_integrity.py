@@ -144,3 +144,41 @@ def test_reader_keyboard_restoration_and_inspector_logic(swift_harness):
 def test_cancelled_read_releases_store_and_text_round_trips(swift_harness, tmp_path):
     result = swift(swift_harness, "reader-storage", tmp_path / "stories.sqlite")
     assert result == {"nul": True, "cancelled": True, "reopened": True}
+
+
+def test_read_only_queries_survive_damaged_write_stop(swift_harness, tmp_path):
+    # R2-D1: Once stories-root damage stops writes, read-only queries on intact
+    # tables (alerts, repairReceipt) must still succeed instead of hitting the write stop.
+    db = tmp_path / "stories.sqlite"
+    data = tmp_path / "input.json"
+    data.write_text(json.dumps([article(url=f"https://example.com/{n}", title=f"Harbor report number {n} on tides")
+                                for n in range(40)]))
+    swift(swift_harness, "ingest", db, data)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        page = conn.execute("PRAGMA page_size").fetchone()[0]
+        root = conn.execute("SELECT rootpage FROM sqlite_master WHERE name='stories'").fetchone()[0]
+    with open(db, "r+b") as f:
+        f.seek((root - 1) * page)
+        f.write(b"\xa5" * page)
+    result = swift(swift_harness, "damaged-journal", db, tmp_path / "source-health.sqlite")
+    assert (result["page"], result["mark"], result["preflight"]) == ("damaged", "damaged", "damaged")
+    assert result["alerts_read"] == "ok"
+    assert result["receipt_read"] == "ok"
+
+
+def test_stale_next_unread_does_not_clobber_navigation(swift_harness, tmp_path, monkeypatch):
+    # R2-D2: Navigating to another section while N (nextUnread) is locating across
+    # pages must cancel the stale locate and not clobber the new section/page/toast.
+    home = tmp_path / "home"
+    home.mkdir()
+    db = home / "stories.sqlite"
+    data = tmp_path / "input.json"
+    data.write_text(json.dumps([
+        article(url=f"https://example.com/u/{n}", title=f"Dispatch number {n} from the port authority")
+        for n in range(60)
+    ]))
+    swift(swift_harness, "ingest", db, data)
+    monkeypatch.setenv("WIRESHADOWS_HOME", str(home))
+    result = swift(swift_harness, "stale-next-unread", db)
+    assert result == {"section": "saved", "page": 1, "count": 1, "message": ""}
