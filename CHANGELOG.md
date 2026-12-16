@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### WireShadows for Mac · 1.8.1 build 12
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md).
+
 ## WireShadows 1.8.1 (2026-12-16)
 
 Build 11. Crucible Round 2 reliability, performance, security and accessibility improvements. Signed for development (Apple Development, team MJ53Q33F9P) with the hardened runtime; not notarized (see [Mac installation](docs/MAC_INSTALL.md)). See the [Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md) for verification details and remaining open gates.

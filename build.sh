@@ -96,7 +96,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.8.1</string>
-    <key>CFBundleVersion</key><string>11</string>
+    <key>CFBundleVersion</key><string>12</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Shadowfetch. MIT License.</string>
     <key>LSRequiresNativeExecution</key><true/>
@@ -138,10 +138,7 @@ else
 fi
 codesign --verify --deep --strict "$APP_DIR"
 # Publish only a verified build. Never recursively remove a user-supplied directory.
-if [[ -e "$OUTPUT/$APP_NAME.app" || -L "$OUTPUT/$APP_NAME.app" ]]; then
-  mv "$OUTPUT/$APP_NAME.app" "$BUILD/previous.app"
-fi
-mv "$APP_DIR" "$OUTPUT/$APP_NAME.app"
+swift "$PROJECT_DIR/scripts/promote.swift" "$APP_DIR" "$OUTPUT/$APP_NAME.app"
 APP_DIR="$OUTPUT/$APP_NAME.app"
 
 if [[ "$INSTALL" == 1 ]]; then

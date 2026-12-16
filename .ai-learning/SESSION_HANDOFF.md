@@ -1,5 +1,9 @@
 # Session handoff
 
+**WireShadows 1.8.1 build 12 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement.
+
 ## December 16, 2026 · Crucible Round 2 (branch crucible/2026-12-16-r2, unreleased)
 
 Full report: [CRUCIBLE_2026-12-16_R2](CRUCIBLE_2026-12-16_R2.md) (Round 1 report `CRUCIBLE_2026-12-16.md` preserved untouched). Readiness remains **conditional** (71/80 scored, Workflow 20 pts pending; up from 68/80 in R1). Audited `/Applications/WireShadows.app` (1.8.0 build 10, `da97fe6`) and ran all 5 passes on branch `crucible/2026-12-16-r2`. Fixed: read-only DB methods taking write locks / failing under damaged write-stop (R2-D1: `alerts`, `repairReceipt`, `reconcileGroups`, `researchContext`, `SourceHealth.list`), stale `selectNextUnread()` race clobbering navigation (R2-D2), generic snapshot-restore error hiding damaged-library advice on launch (R2-D3), oversized non-2xx HTTP error responses losing status & `Retry-After` in `FeedTransfer.c` (R2-D4 / R1 D8), N+1 SQLite query loop in `redoRead` (2.27× faster at 50k stories) + pre-lock `ingest` payload prep (R2-D5), OPML `OutlineReader` DTD refusal callbacks (R2-D6), and VoiceOver symbol hiding / sort & status accessibility hints (R2-D7). Verified: 552/552 pytest passing, C transport tests passing (`-Werror`), TSan & ASan+UBSan 0 reports, 11 corruption cases, 25 SIGKILL rounds, 2-min bounded endurance, and clean signed arm64 RC build (0 warnings). Nothing pushed, tagged, released, or installed into `/Applications`.

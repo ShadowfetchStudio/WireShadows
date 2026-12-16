@@ -1,5 +1,9 @@
 # Test history
 
+**WireShadows 1.8.1 build 12 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Run `swift scripts/promote.swift --test` to repeat publication checks. The 1,000-swap trial and rejection cases passed.
+
 December 16, 2026 · crucible/2026-12-16-r2 · baseline `da97fe6`: 550 passed, 0 failed, 0 skipped, 156.14 s (load 42.09 → 19.01), build 0 warnings. Final RC `4c59e33` (installed scratch arm64 Apple Development build with hardened runtime, 0 warnings): 552 passed, 0 failed, 0 skipped, 128.43 s (load 16.21 → 7.22) against RC `Contents/Resources`. Added 2 new pytest regression tests (`test_read_only_queries_survive_damaged_write_stop`, `test_stale_next_unread_does_not_clobber_navigation`) and expanded `tests/FeedTransferTests.c` (429 oversized error body preserving `Retry-After`), all verified failing-first before their fixes. Also ran: 11 corruption cases (0 crashes/lost files), 25 SIGKILL crash rounds (0 failures), 70 hostile feeds, 2,000 + 1,000 ASan transport fuzz iterations, 2-min bounded endurance (131 cycles, `integrity: ok`), TSan (0 reports), ASan+UBSan (0 reports), and clean-home cold/warm launch smoke. Full details in [CRUCIBLE_2026-12-16_R2](CRUCIBLE_2026-12-16_R2.md).
 
 December 16, 2026 · release/1.8.0 · 37973b4 (version bump to 1.8.0 build 10 and release docs on top of 592e234). CI-equivalent run under the heavy lock with the PROJECT_PROFILE command (legacy and load on, isolated homes, scratch ad hoc build, Python 3.15.1 venv with the hashed lock): 550 passed, 0 failed, 0 skipped, 128.22 s (load 8.9). Build: 0 warnings, `lipo` arm64, strict `codesign` before and after, all five bundled helpers answer `--help`. A separate `-warnings-as-errors` compile with the release flags passed with 0 warnings.

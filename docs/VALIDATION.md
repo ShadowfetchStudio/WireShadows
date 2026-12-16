@@ -1,5 +1,9 @@
 # WireShadows validation
 
+**WireShadows 1.8.1 build 12 · source candidate · December 16, 2026.** [Round 3 evidence](../.ai-learning/CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement.
+
 ## 1.8.1 release (build 11)
 
 The [Crucible Round 2 certification report](../.ai-learning/CRUCIBLE_2026-12-16_R2.md) covers the Round 2 fixes and verification in this release: 552/552 passing pytest tests, C transport tests (`-Wall -Wextra -Werror`), TSan and ASan+UBSan clean runs, 11 corruption cases, 25 SIGKILL crash rounds, 70 hostile feed checks, 3,000 transport fuzz iterations, 2-minute bounded endurance, and paired 10k/50k scale benchmarks (`redoRead` 2.27× faster at 50k stories). Readiness remains conditional because the build is signed with Apple Development (not notarized) and interactive human checks (VoiceOver by ear, live menus, macOS 14 runtime, and timed core jobs) are still open.
