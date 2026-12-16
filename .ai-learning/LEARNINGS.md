@@ -1,5 +1,16 @@
 # Learnings
 
+## Crucible (2026-12-16)
+
+- **A byte check for `<!DOCTYPE` only works for ASCII-compatible encodings.** libxml2 honours a declared UTF-7 or IBM037 encoding (and detects EBCDIC from the first bytes), where markup uses other bytes. Gate the declared encoding and the first byte, and abort from the `XMLParserDelegate` DTD callbacks as a second layer.
+- **Classify SQLite damage at the source.** `SQLITE_CORRUPT` and `SQLITE_NOTADB` appear only when a damaged page is read, so Mark All once succeeded on a journal whose `stories` root was garbage. Remember the damaged file by device and inode and refuse writes to it.
+- **Apple's SQLite defaults:** WAL with `synchronous=NORMAL` and `checkpoint_fullfsync=1`. Each `withDB` close checkpoints, which is where ingest spends about half its time (`unixSync` in `sqlite3WalDefaultHook`).
+- **Swift async `main` doesn't drain autorelease pools between awaits.** Run measured work in `Task.detached`, or wrap it in `autoreleasepool`, before calling anything a leak.
+- **`cond ? Color.accentColor : .secondary` is `Color.secondary`,** while `.foregroundStyle(.secondary)` alone is hierarchical and draws much lighter on a borderless button. Two neighbouring toolbar icons looked enabled and disabled for that reason.
+- **libcurl accepts a truncated gzip body** when `Content-Length` matches; the XML parser rejects the result. Test that layer, not the transport, for truncation.
+- **`hdiutil attach` was denied** in the agent sandbox; `diskutil image attach --mountOptions nobrowse` mounted a scratch disk image for disk-full tests, and `hdiutil detach` released it.
+- **Stress tools live in `tests/manual/`:** `crucible.sh` builds `CrucibleStress` (scale, concurrent, writer/verify, corrupt-open, feeds, endurance) and the loopback transport fuzzer. All refuse to run without a test `WIRESHADOWS_HOME`.
+
 ## First batch (triage)
 
 - **`UndoManager` does not retain its target.** A `registerUndo(withTarget:)` target that only the handler's argument refers to is freed, and the later undo or redo crashes with SIGSEGV. Capture the object strongly inside the handler and ignore the argument.

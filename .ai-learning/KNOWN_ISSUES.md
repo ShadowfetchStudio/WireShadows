@@ -2,6 +2,18 @@
 
 The ranked list with fix ideas is in [IMPROVEMENT_BACKLOG](IMPROVEMENT_BACKLOG.md). Open release checks are listed in [VALIDATION → Remaining checks](../docs/VALIDATION.md#remaining-checks).
 
+Fixed in the 2026-12-16 Crucible (see [CRUCIBLE_2026-12-16](CRUCIBLE_2026-12-16.md)): built-in feeds in UTF-7 or EBCDIC carried a DTD past the byte check, and a damaged journal was reported as a storage-limit problem while writes continued on it.
+
+Found by Crucible and left open (by design or low impact):
+
+- **Retained-library filters scale linearly.** At 200,000 synthetic stories: absent search 289 ms, rare search 326 ms, desk filter with desk sort 164 ms, empty Unread page 679 ms, Mark All 744 ms, Undo 1.0 s, Redo 1.8 s, N at the deepest unread 1.1 s. Latest, Unread, counts and common search stay at 1–3 ms. A full-text index would change the schema.
+- **Ingest holds the journal lock for about 0.4–1 s per batch,** half of it the checkpoint `F_FULLFSYNC` that makes each commit durable before the next reader. A read mark made during a refresh can wait that long (p95 654 ms in the concurrency run). Checkpoint batching was rejected because it weakens event durability.
+- **A feed with more than 2,000 items is refused entirely,** not truncated. Tested and intentional.
+- **Items dated more than five minutes ahead are dropped as old** outside preview. Matches the Python reference.
+- **Damage SQLite hasn't read yet isn't detected.** Garbage in pages no operation touched went unnoticed until read. A backup runs a full integrity check.
+- **An error response over 4 MiB reports a size error,** losing the status code and `Retry-After`.
+- **Large undo receipts stay on the undo stack:** about 86 MiB after Mark All at 200,000 stories, released when the entry leaves the stack.
+
 Fixed in 1.6.0 (each with a regression test in `tests/test_integrity.py`): the `FreshnessStore.markBatch` unchecked steps and COMMIT, the `seen.sqlite` open on the main actor, NUL truncation in SQLite text binds, the missing bridge `Host` check, and the write lock taken by `library()`/`editorial()`.
 
 - **Redirect compatibility** needs live validation. Build 9 replaced the separate redirect DNS lookup with socket checks on the public redirect leg. Test real publisher chains, proxy-only environments and IPv6-only connections before broad distribution.

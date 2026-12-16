@@ -11,6 +11,7 @@ Done in 1.6.0: markBatch transaction handling, lazy `seen.sqlite` open, NUL-safe
 7. **Clean up `build.sh` staging folders** after a successful build. Only with owner sign-off, because the script deliberately avoids recursive deletes.
 8. **Release work** (owner decision): Developer ID signing, notarization, a macOS 14 runtime pass, hosted CI confirmation, and a version tag.
 
-Reported by an earlier audit subagent but not yet verified by hand:
+9. **Retained-library search at scale** (Crucible D5): consider an FTS5 index over `reader_catalog.terms` behind a controlled, recoverable migration, and a partial-state cursor for N and Mark All on very large libraries. Measure with `tests/manual/crucible.sh` scale mode first.
+10. **Shorter ingest lock holds** (Crucible D6) without weakening durability: prepare story payloads before taking the lock, then recheck under it.
 
-- A speculative hidden DOCTYPE trick in non-ASCII-compatible encodings (`RSSClient.swift` ~275).
+Verified and fixed by the 2026-12-16 Crucible: the hidden DOCTYPE in non-ASCII-compatible encodings (UTF-7, EBCDIC).
