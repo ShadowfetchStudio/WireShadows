@@ -245,7 +245,7 @@ final class AgentBridge: @unchecked Sendable {
                     }
                 } catch ConsumerFailure.conflict(let detail) { response = json(409, ["error": detail]) }
                 catch ConsumerFailure.invalid(let detail) { response = json(400, ["error": detail]) }
-                catch StoryStore.Failure.database { response = json(503, ["error": "story storage unavailable"]) }
+                catch StoryStore.Failure.database, StoryStore.Failure.damaged { response = json(503, ["error": "story storage unavailable"]) }
                 catch { response = json(400, ["error": "invalid consumer, limit, or acknowledgement"]) }
             } else { response = json(503, ["error": "story storage unavailable"]) }
         } else if path == "/v1/fresh" {

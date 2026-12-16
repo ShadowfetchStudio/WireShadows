@@ -71,7 +71,10 @@ extension StoryStore {
         let expected = policy["max_journal_bytes"]! / size
         guard try run(db, "PRAGMA max_page_count=\(expected)").first?.first == String(expected) else { throw StorageFailure.blocked }
     }
-    func storagePreflight() throws { try withDB(readOnly: true) { try storageGuard($0) } }
+    func storagePreflight() throws {
+        try requireWritable()
+        try withDB(readOnly: true) { try storageGuard($0) }
+    }
     func storageStatus() throws -> [String: Any] { try withDB(readOnly: true) { try storageSnapshot($0) } }
     func storageChange(_ value: [String: Any]) throws -> [String: Any] {
         guard Set(value.keys) == ["expected_version", "max_journal_bytes", "min_free_bytes"] else {
@@ -95,11 +98,16 @@ enum OperatorReport {
     static func read(stories: StoryStore?, health: SourceHealth) -> [String: Any] {
         var sections: [String: Any] = [:], errors: [String: String] = [:]
         let reads: [(String, () throws -> Any)] = [
-            ("storage", { guard let stories else { throw StoryStore.Failure.database }; return try stories.storageStatus() }),
+            ("storage", {
+                guard let stories else { throw StoryStore.Failure.database }
+                try stories.requireWritable()
+                return try stories.storageStatus()
+            }),
             ("delivery", { guard let stories else { throw StoryStore.Failure.database }; return try stories.consumerStatus() }),
             ("sources", { try health.list() })]
         for (name, read) in reads {
             do { sections[name] = try read() }
+            catch StoryStore.Failure.damaged { errors[name] = "Journal file damaged; saving is stopped. Quit and restore a verified backup." }
             catch { errors[name] = "Local storage unavailable; inspect the selected application home." }
         }
         return ["observed_at": ISO8601DateFormatter().string(from: Date()), "sections": sections, "errors": errors,

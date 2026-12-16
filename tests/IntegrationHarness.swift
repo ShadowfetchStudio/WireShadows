@@ -414,6 +414,24 @@ import WireFeedTransport
             return
         }
         let store = StoryStore(path: URL(fileURLWithPath: args[2]))
+        if args[1] == "damaged-journal" {
+            // One process, so the store's stop on writes after damage is observable.
+            func attempt(_ work: () throws -> Void) -> String {
+                do { try work(); return "ok" }
+                catch StoryStore.Failure.damaged { return "damaged" }
+                catch { return "storage" }
+            }
+            let query = ReaderQuery()
+            let page = attempt { _ = try store.readerPage(query) }
+            let mark = attempt { _ = try store.markRead(matching: query, from: nil, throughEvent: nil) }
+            let preflight = attempt { try store.storagePreflight() }
+            let report = OperatorReport.read(stories: store, health: SourceHealth(path: URL(fileURLWithPath: args[3])))
+            try output(["page": page, "mark": mark, "preflight": preflight,
+                        "operations": (report["errors"] as? [String: String])?["storage"] ?? "",
+                        "advice": StoryStore.advice(for: StoryStore.Failure.damaged, otherwise: "other"),
+                        "other": StoryStore.advice(for: StoryStore.Failure.database, otherwise: "other")])
+            return
+        }
         if args[1] == "reader" {
             let raw = try Data(contentsOf: URL(fileURLWithPath: args[3]))
             let request = try JSONSerialization.jsonObject(with: raw) as! [String: Any]

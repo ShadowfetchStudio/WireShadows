@@ -406,7 +406,7 @@ final class ReaderModel: ObservableObject {
                     self.selection = nil
                 }
                 self.retryTarget = target
-                self.problem = "Couldn’t load the library. Check Operations, then retry."
+                self.problem = StoryStore.advice(for: error, otherwise: "Couldn’t load the library. Check Operations, then retry.")
             }
         }
     }
@@ -492,7 +492,7 @@ final class ReaderModel: ObservableObject {
                 then(value)
             }
             catch LibraryFailure.conflict(let detail) { self?.toast(detail) }
-            catch { self?.toast("This change couldn’t be saved. Check storage in Operations.") }
+            catch { self?.toast(StoryStore.advice(for: error, otherwise: "This change couldn’t be saved. Check storage in Operations.")) }
         }
     }
 
@@ -571,7 +571,7 @@ final class ReaderModel: ObservableObject {
                 if !read, let selection = mark.selection { self.selection = selection }
                 let count = ReaderText.quantity(result.entries.count, "story", "stories")
                 self.toast(read ? "Marked \(count) read" : "Restored \(count) to unread")
-            } catch { self?.toast("This change couldn’t be saved. Check storage in Operations.") }
+            } catch { self?.toast(StoryStore.advice(for: error, otherwise: "This change couldn’t be saved. Check storage in Operations.")) }
         }
     }
 
@@ -615,7 +615,9 @@ final class ReaderModel: ObservableObject {
             guard let self else { return }
             self.locating = false
             guard case .success(let location) = outcome else {
-                self.toast("Couldn’t look for unread stories. Check storage in Operations.")
+                if case .failure(let error) = outcome {
+                    self.toast(StoryStore.advice(for: error, otherwise: "Couldn’t look for unread stories. Check storage in Operations."))
+                }
                 return
             }
             guard let found = location else {

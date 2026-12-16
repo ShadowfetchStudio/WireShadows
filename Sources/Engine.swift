@@ -332,7 +332,7 @@ final class NewsEngine: ObservableObject {
             let journal = stories
             try await Task.detached { try journal.storagePreflight() }.value
         } catch {
-            status = "Research ingestion paused. Open Operations to inspect storage limits and available disk space."
+            status = StoryStore.advice(for: error, otherwise: "Research ingestion paused. Open Operations to inspect storage limits and available disk space.")
             return
         }
         status = "Scanning desks for new stories and updates…"
@@ -442,7 +442,7 @@ final class NewsEngine: ObservableObject {
                 return (combined, ingested.count, SnapshotExport.distributing(combined, among: resultsCopy))
             }.value
         } catch {
-            status = "Story storage failed. Open Operations to inspect storage limits before retrying. No deliveries acknowledged."
+            status = StoryStore.advice(for: error, otherwise: "Story storage failed. Open Operations to inspect storage limits before retrying. No deliveries acknowledged.")
             return
         }
         let merged = persisted.merged

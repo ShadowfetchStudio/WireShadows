@@ -55,10 +55,49 @@ final class StoryStore: @unchecked Sendable {
     private let lock = NSLock()
     private var initialized = false
     init(path: URL) { self.path = path }
-    enum Failure: Error { case database, invalidConsumer, invalidLimit, invalidAcknowledgement }
+    /// `damaged` means SQLite found corrupt pages or a file that isn't a database.
+    enum Failure: Error { case database, damaged, invalidConsumer, invalidLimit, invalidAcknowledgement }
+    /// Device and inode of a journal file that reported damage.
+    private var damagedFile: [UInt64]?
+
+    static let damagedAdvice = "The library file is damaged. WireShadows stopped saving changes to it. Quit, then restore a verified backup (Help → Backups)."
+    /// The reader's message for a journal error: damage gets its own advice.
+    static func advice(for error: Error, otherwise fallback: String) -> String {
+        (error as? Failure) == .damaged ? damagedAdvice : fallback
+    }
 
     func withDB<T>(readOnly: Bool = false, _ work: (OpaquePointer) throws -> T) throws -> T {
         lock.lock(); defer { lock.unlock() }
+        // Once SQLite reports damage, stop writing to that file so later edits and
+        // refreshes can't spread it. Reads still try. Replacing the file clears this.
+        if !readOnly { try refuseDamagedWrites() }
+        do { return try transaction(readOnly: readOnly, work) }
+        catch Failure.damaged { damagedFile = fileIdentity(); throw Failure.damaged }
+    }
+
+    /// Fails with `damaged` while writes to the current file are stopped.
+    func requireWritable() throws {
+        lock.lock(); defer { lock.unlock() }
+        try refuseDamagedWrites()
+    }
+
+    private func refuseDamagedWrites() throws {
+        guard let damagedFile else { return }
+        if damagedFile == fileIdentity() { throw Failure.damaged }
+        self.damagedFile = nil
+    }
+
+    private func fileIdentity() -> [UInt64]? {
+        var info = stat()
+        guard lstat(path.path, &info) == 0 else { return nil }
+        return [UInt64(bitPattern: Int64(info.st_dev)), info.st_ino]
+    }
+
+    private static func failure(_ code: Int32) -> Failure {
+        [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xff) ? .damaged : .database
+    }
+
+    private func transaction<T>(readOnly: Bool, _ work: (OpaquePointer) throws -> T) throws -> T {
         if readOnly { try Task.checkCancellation() }
         if !FileManager.default.fileExists(atPath: path.path) { initialized = false }
         do { try AppPaths.prepareDatabase(path) } catch { throw Failure.database }
@@ -118,7 +157,7 @@ final class StoryStore: @unchecked Sendable {
 
     @discardableResult func run(_ db: OpaquePointer, _ sql: String, _ values: [String] = []) throws -> [[String]] {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw Failure.database }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw Self.failure(sqlite3_errcode(db)) }
         defer { sqlite3_finalize(stmt) }
         for (i, value) in values.enumerated() {
             // Bind the full UTF-8 length: an embedded NUL must not truncate an ID or query.
@@ -132,7 +171,7 @@ final class StoryStore: @unchecked Sendable {
             let status = sqlite3_step(stmt)
             if status == SQLITE_DONE { return rows }
             if status == SQLITE_INTERRUPT && Task.isCancelled { throw CancellationError() }
-            guard status == SQLITE_ROW else { throw Failure.database }
+            guard status == SQLITE_ROW else { throw Self.failure(status) }
             rows.append(try (0..<sqlite3_column_count(stmt)).map { index in
                 if sqlite3_column_type(stmt, index) == SQLITE_NULL { return "" }
                 guard let bytes = sqlite3_column_text(stmt, index) else { throw Failure.database }

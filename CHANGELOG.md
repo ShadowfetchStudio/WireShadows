@@ -7,6 +7,7 @@
 - New libraries mark a story read 750 ms after you select it. Existing libraries keep their setting. Under the Unread filter the story now gets marked too and stays listed until you move on.
 - A change made while another was saving, such as a delayed read mark, now waits its turn instead of being dropped.
 - Built-in feeds declared in UTF-7, EBCDIC or another encoding that disguises markup are now refused, and the feed parser stops at any DTD declaration. Feeds in UTF-8, Latin, Windows and common CJK encodings still load.
+- A damaged library file is now named as such, with recovery steps in Help → Backups and the Operations guide, instead of advice about storage limits. WireShadows then stops saving to that file so later read marks, edits and refreshes can't spread the damage.
 - No data migration or new dependency.
 
 ## WireShadows 1.7.1 (build 9, local candidate)

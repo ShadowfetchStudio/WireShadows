@@ -67,7 +67,8 @@ enum GuideTopic: String, Identifiable, CaseIterable {
                 ("Save research now", "Choose File → Back Up Research. WireShadows creates and verifies a new folder using SQLite snapshots. Keep the entire folder private. It is unencrypted."),
                 ("Include settings and exports", "For a full application backup, quit the app and stop other writers. Follow the application backup guide below. Backup and maintenance require Python 3.10 or newer with SQLite."),
                 ("Restore separately", "Import a trusted backup before creating a new library. Check the counts, settings and snapshot root. The new bridge token and consumer generations require reconciliation. Custom feeds start paused."),
-                ("Recover after an interruption", "Keep incomplete folders separate. Never remove a marker to force a restore. Check available space and retry in a new folder. Keep the source library and verified archive.")
+                ("Recover after an interruption", "Keep incomplete folders separate. Never remove a marker to force a restore. Check available space and retry in a new folder. Keep the source library and verified archive."),
+                ("Recover a damaged library", "If WireShadows reports a damaged library file, it stops saving changes to it. Quit, copy the whole library folder somewhere private, then move the original aside. Relaunch, choose Import Backup and select your newest verified backup. See Storage limits below for details.")
             ]
         case .privacy:
             [

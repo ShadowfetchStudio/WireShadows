@@ -1,8 +1,11 @@
 """Regression tests for 1.6.0 reliability fixes: seen-cache transactions, bridge Host checks and NUL-safe binding."""
 import json
 import socket
+import sqlite3
+from contextlib import closing
 from urllib.parse import urlsplit
 
+import pytest
 import requests
 
 from test_worldmonitor import article, native_bridge, swift, swift_harness  # noqa: F401  (fixture)
@@ -69,6 +72,38 @@ def test_bridge_story_id_with_embedded_nul_does_not_match(swift_harness, tmp_pat
         assert found.status_code == 200 and found.json()["story"]["id"] == story_id
         truncated = requests.get(base + "/v1/library/editorial", params={"id": story_id + "\x00x"}, headers=headers, timeout=5)
         assert truncated.status_code == 404
+
+
+@pytest.mark.parametrize("damage", ["intact", "stories-root", "not-a-database"])
+def test_damaged_journal_is_named_and_stops_writes(swift_harness, tmp_path, damage):
+    # SQLite corruption used to surface as a generic storage error with advice
+    # about storage limits, and writes kept landing on the damaged file.
+    db = tmp_path / "stories.sqlite"
+    data = tmp_path / "input.json"
+    data.write_text(json.dumps([article(url=f"https://example.com/{n}", title=f"Harbor report number {n} on tides")
+                                for n in range(40)]))
+    swift(swift_harness, "ingest", db, data)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        page = conn.execute("PRAGMA page_size").fetchone()[0]
+        root = conn.execute("SELECT rootpage FROM sqlite_master WHERE name='stories'").fetchone()[0]
+    with open(db, "r+b") as f:
+        if damage == "stories-root":
+            f.seek((root - 1) * page)
+            f.write(b"\xa5" * page)
+        elif damage == "not-a-database":
+            f.write(b"\0" * 100)
+    result = swift(swift_harness, "damaged-journal", db, tmp_path / "source-health.sqlite")
+    assert result["advice"].startswith("The library file is damaged.") and result["other"] == "other"
+    if damage == "intact":
+        assert (result["page"], result["mark"], result["preflight"], result["operations"]) == ("ok", "ok", "ok", "")
+        return
+    # Reading finds the damage; later writes and refresh preflight are refused.
+    assert (result["page"], result["mark"], result["preflight"]) == ("damaged", "damaged", "damaged")
+    assert "damaged" in result["operations"]
+    if damage == "stories-root":
+        with closing(sqlite3.connect(db)) as conn:
+            assert conn.execute("SELECT count(*) FROM reader_story_state").fetchone()[0] == 0
 
 
 def test_reader_keyboard_restoration_and_inspector_logic(swift_harness):
