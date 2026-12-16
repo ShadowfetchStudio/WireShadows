@@ -235,20 +235,20 @@ struct StoryReaderView: View {
         VStack(alignment: .leading, spacing: 14) {
             Button { tab = .compare } label: {
                 HStack {
-                    Image(systemName: "square.stack").foregroundStyle(Color.accentColor).frame(width: 20)
+                    Image(systemName: "square.stack").foregroundStyle(Color.accentColor).frame(width: 20).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.reportCount == 1 ? "Source details" : "Compare \(item.reportCount) reports").font(.headline)
                         Text(reports.prefix(4).map(\.source).joined(separator: " · "))
                             .font(.callout).foregroundStyle(Theme.textMed).lineLimit(2)
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed).accessibilityHidden(true)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Divider()
             Button { tab = .history } label: {
                 HStack {
-                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.accentColor).frame(width: 20)
+                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.accentColor).frame(width: 20).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Story timeline").font(.headline)
                         if let time = item.revision > 1 ? item.changedAt : item.firstSeen {
@@ -257,7 +257,7 @@ struct StoryReaderView: View {
                         }
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.textMed).accessibilityHidden(true)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
         }.padding(16).anbCard()

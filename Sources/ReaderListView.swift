@@ -156,6 +156,8 @@ struct ReaderListView: View {
                     Label(settings.readerSort.rawValue, systemImage: "arrow.up.arrow.down")
                 }
                 .menuStyle(.borderlessButton).fixedSize().font(.callout)
+                .accessibilityLabel("Sort stories: \(settings.readerSort.rawValue)")
+                .help("Sort order and list density")
             }
             let refinements = reader.filters.refinements
             if !refinements.isEmpty {
@@ -366,9 +368,11 @@ struct ReaderListView: View {
             Button { showStatus.toggle() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: engine.coverageState == "success" ? "checkmark.circle" : "info.circle")
+                        .accessibilityHidden(true)
                     Text(coverageLabel).lineLimit(1)
                 }
             }.buttonStyle(.plain).help(engine.status)
+            .accessibilityHint("Show source coverage details")
             .popover(isPresented: $showStatus) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Source coverage").font(.headline)
@@ -407,7 +411,7 @@ struct ReaderListView: View {
 
     private func warning(_ text: String, button: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(button, action: action).disabled(engine.working).controlSize(.small)
