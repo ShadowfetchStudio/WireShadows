@@ -163,7 +163,7 @@ enum Scale {
         var rng = Rng(state: 42)
         let now = Date()
         var produced = 0
-        var batchTimes: [Double] = []
+        var batchTimes: [Double] = [], batchCPU: [Double] = []
         emit(["phase": "start", "memory": memory().footprint])
         for checkpoint in checkpoints {
             while produced < checkpoint {
@@ -171,21 +171,29 @@ enum Scale {
                 let rows = Synthetic.batch(start: produced, count: count, existing: produced, rng: &rng, now: now)
                 // Ingest the way the app does: on a detached task, as NewsEngine.fetchFresh does.
                 let began = DispatchTime.now().uptimeNanoseconds
-                _ = try await Task.detached { try store.ingest(rows) }.value
+                // Thread CPU time leaves out fsync waits and other processes, so it
+                // compares CPU work across builds on a busy machine.
+                let cpu = try await Task.detached { () throws -> Double in
+                    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                    _ = try store.ingest(rows)
+                    return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
+                }.value
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
                 batchTimes.append(ms)
+                batchCPU.append(cpu)
                 produced += count
                 if batchTimes.count % 20 == 0 {
                     emit(["phase": "ingest", "stories": produced, "batch_ms_p50": percentile(batchTimes.suffix(20), 0.5),
+                          "batch_cpu_ms_p50": percentile(batchCPU.suffix(20), 0.5),
                           "batch_ms_max": batchTimes.suffix(20).max() ?? 0, "articles_per_batch": rows.count,
                           "db_mib": fileMiB(path), "wal_mib": fileMiB(path + "-wal"), "footprint_mib": memory().footprint])
                 }
             }
-            try measure(store, path: path, size: produced, batchTimes: batchTimes)
+            try measure(store, path: path, size: produced, batchTimes: batchTimes, batchCPU: batchCPU)
         }
     }
 
-    static func measure(_ store: StoryStore, path: String, size: Int, batchTimes: [Double]) throws {
+    static func measure(_ store: StoryStore, path: String, size: Int, batchTimes: [Double], batchCPU: [Double]) throws {
         var result: [String: Any] = ["phase": "checkpoint", "stories_requested": size]
         let stored = try store.withDB(readOnly: true) { db in
             try store.run(db, "SELECT (SELECT count(*) FROM stories),(SELECT count(*) FROM events),(SELECT count(*) FROM members),(SELECT count(*) FROM reader_catalog)")[0]
@@ -195,6 +203,8 @@ enum Scale {
         result["db_mib"] = fileMiB(path); result["wal_mib"] = fileMiB(path + "-wal")
         result["ingest_batch_ms_p50"] = percentile(batchTimes.suffix(40), 0.5)
         result["ingest_batch_ms_p95"] = percentile(batchTimes.suffix(40), 0.95)
+        result["ingest_batch_cpu_ms_p50"] = percentile(batchCPU.suffix(40), 0.5)
+        result["ingest_batch_cpu_ms_p95"] = percentile(batchCPU.suffix(40), 0.95)
         let cases: [(String, ReaderQuery)] = [
             ("latest", readerQuery()),
             ("unread", readerQuery { $0.unread = true }),
