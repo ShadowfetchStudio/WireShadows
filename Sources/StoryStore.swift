@@ -233,31 +233,32 @@ final class StoryStore: @unchecked Sendable {
 
     func ingest(_ articles: [Article]) throws -> [Article] {
         guard articles.allSatisfy({ ArticleURL.validated($0.url) != nil }) else { throw URLError(.unsupportedURL) }
-        var unique: [String: Article] = [:]
+        var unique: [String: (article: Article, url: String, wire: [String: Any])] = [:]
         var desksByURL: [String: Set<String>] = [:]
         for article in articles {
             let url = CanonicalURL.fingerprint(article.url)
             desksByURL[url, default: []].insert(article.desk.rawValue)
-            let provider = (article.wire["extra"] as? [String: Any])?["provider"] as? String ?? "direct"
+            let wire = article.wire
+            let provider = (wire["extra"] as? [String: Any])?["provider"] as? String ?? "direct"
             let key = provider + "\n" + url
-            if let old = unique[key] {
+            if let old = unique[key]?.article {
                 let a = [article.title, article.summary, article.source, article.desk.rawValue]
                 let b = [old.title, old.summary, old.source, old.desk.rawValue]
                 if article.summary.count < old.summary.count ||
                     (article.summary.count == old.summary.count && !b.lexicographicallyPrecedes(a)) { continue }
             }
-            unique[key] = article
+            unique[key] = (article, url, wire)
         }
+        let prepared = unique.keys.sorted().map { unique[$0]! }
         return try withDB { db in
             try storageGuard(db)
             var baseline: [String: [String: Any]] = [:]
             var current: [String: [String: Any]] = [:]
             var touched = Set<String>()
             var recent = RecentTitles()
-            let now = Date(), stamp = ISO8601DateFormatter().string(from: Date())
-            for key in unique.keys.sorted() {
-                let article = unique[key]!, input = article.wire
-                let url = CanonicalURL.fingerprint(article.url)
+            let now = Date(), stamp = DateStamp.stamp(now)
+            for item in prepared {
+                let article = item.article, input = item.wire, url = item.url
                 let row = try run(db, "SELECT s.payload FROM members m JOIN stories s ON s.id=m.story_id WHERE m.url=?", [url]).first
                 var old = try row.map { try decode($0[0]) }
                 if old == nil { old = try recent.match(article, at: now.timeIntervalSince1970, store: self, db: db) }

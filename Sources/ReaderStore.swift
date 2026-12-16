@@ -416,18 +416,22 @@ extension StoryStore {
     /// Redo a bulk mark for stories that still have the restored mark and the
     /// same revision. Returns a new receipt for the next undo.
     func redoRead(_ receipt: ReadReceipt) throws -> ReadReceipt {
-        try withDB { db in
+        guard !receipt.entries.isEmpty else { return ReadReceipt(markedAt: String(Date().timeIntervalSince1970), entries: []) }
+        return try withDB { db in
             let now = String(Date().timeIntervalSince1970)
-            var entries: [ReadReceipt.Entry] = []
-            for entry in receipt.entries {
-                let row = try run(db, """
-                    SELECT c.revision,CASE WHEN r.read_at IS NULL THEN NULL ELSE printf('%!.17g',r.read_at) END,r.read_revision
-                      FROM reader_catalog c LEFT JOIN reader_story_state r ON r.story_id=c.story_id WHERE c.story_id=?
-                    """, [entry.id]).first
-                guard let row, Int(row[0]) == entry.revision, Int(row[2]) == entry.readRevision,
-                      (row[1].isEmpty ? nil : row[1]) == entry.readAt else { continue }
-                entries.append(entry)
-            }
+            let list = try encode(receipt.entries.map { entry -> [Any] in
+                [entry.id, entry.revision, entry.readAt ?? NSNull(), entry.readRevision ?? NSNull()]
+            })
+            let matching = Set(try run(db, """
+                SELECT c.story_id
+                  FROM json_each(?) j
+                  JOIN reader_catalog c ON c.story_id=json_extract(j.value,'$[0]')
+                  LEFT JOIN reader_story_state r ON r.story_id=c.story_id
+                 WHERE c.revision=json_extract(j.value,'$[1]')
+                   AND r.read_revision IS json_extract(j.value,'$[3]')
+                   AND (CASE WHEN r.read_at IS NULL THEN NULL ELSE printf('%!.17g',r.read_at) END) IS json_extract(j.value,'$[2]')
+                """, [list]).map { $0[0] })
+            let entries = receipt.entries.filter { matching.contains($0.id) }
             try setRead(db, entries, at: now)
             return ReadReceipt(markedAt: now, entries: entries)
         }
