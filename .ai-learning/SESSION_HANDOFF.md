@@ -1,5 +1,9 @@
 # Session handoff
 
+## December 16, 2026 · 1.8.0 build 10 release prep (branch release/1.8.0, unpublished)
+
+Version set to 1.8.0 (build 10) in `build.sh`, `APIContract.swift`, the agent descriptor and the two version tests. The changelog's Unreleased notes became the 1.8.0 section; the 1.6.0, 1.6.1, 1.7.0 and 1.7.1 local candidates were never published and are marked as included, because v1.5.0 is the last GitHub release. README and `docs/MAC_INSTALL.md` (shipped in the ZIP as `READ-ME-FIRST.md`) now describe the Apple Development signature, the missing notarization and how to open the app past Gatekeeper. The release ZIP is named `-identity` instead of 1.5.0's `-ad-hoc` because `package_release.py` names it by signing mode. App code is the Crucible RC (ed58725) plus the version change. Nothing pushed, tagged, released or installed into /Applications.
+
 ## December 16, 2026 · Crucible (branch crucible/2026-12-16, unreleased)
 
 Full report: [CRUCIBLE_2026-12-16](CRUCIBLE_2026-12-16.md). Readiness is conditional: no product blocker, but Developer ID, notarization and the person-only checks remain. Fixed: built-in feeds that hide a DTD with UTF-7 or EBCDIC (D1), a damaged library reported as a storage problem while writes continued (D2), a date formatter and regex built per ingested story (D11), and a Mark All button that looked disabled (D10). The release candidate from ed58725 is signed with Apple Development and packaged in `scratch/crucible/artifacts/wireshadows/`. The stress tools live in `tests/manual/crucible*` and run against isolated homes only. Next: notarize, have a person check VoiceOver, menus and key-window appearance, and time the five core jobs. Side effect: app launches with temporary homes use test-namespaced preference domains (`ai.shadowfetch.wireshadows.test.<hash>`, see `Paths.swift`), as in earlier cycles; the real domain and library were not touched. Nothing pushed, tagged, installed into /Applications or released.
