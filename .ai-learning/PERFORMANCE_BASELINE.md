@@ -1,5 +1,22 @@
 # Performance baseline
 
+## Crucible, December 16, 2026
+
+[Report with loads and methods](CRUCIBLE_2026-12-16.md#performance-and-memory). Tool: `tests/manual/CrucibleStress.swift` (build with `tests/manual/crucible.sh`), synthetic stories, 500-article batches.
+
+| Measurement (p50) | ca3b243 | ed58725 |
+| --- | ---: | ---: |
+| Ingest batch thread CPU, 10k, two pairs | 490 · 379 ms | 396 · 320 ms |
+| Ingest batch thread CPU, 30k, two pairs | 520 · 380 ms | 347 · 304 ms |
+| Ingest batch wall, 200k | 850 ms | 833 ms (CPU 383 ms) |
+| Latest · unread · common search, 200k | 2.6 · 2.3 · 3.1 ms | 1.9 · 1.9 · 2.4 ms |
+| Desk · absent search · rare search, 200k | 164 · 289 · 326 ms | 151 · 259 · 273 ms |
+| Mark All · Undo · Redo, 200k | 744 · 1009 · 1758 ms | 760 · 956 · 1679 ms |
+
+The 200k columns are single unpaired runs (baseline load 6, final load 9 → 5 with an endurance run alongside); they show no regression, not a gain. The ingest CPU gain is an estimate of 15–25 % from four pairs under shared load. Half of a batch's time is the durable commit's fsync, which stays (see FAILED_APPROACHES). Queries were not changed.
+
+Launch (scratch `firstwindow` probe, perf lock, load 3.6–8.3): first window median 261 ms for both ad hoc builds on a fresh home (n 9 each), 269 → 272 ms on the seeded library, 309 ms for the hardened, Apple Development–signed RC on a fresh home (cause not isolated). Footprint 31 MiB fresh and 55 MiB seeded at 15 s, CPU under 0.03 % from 5 to 15 s, unchanged.
+
 ## 1.7.1 transport and launch
 
 [Methods, samples and limits](../docs/ENGINEERING_1_7_1.md). Median elapsed time for a loopback 2 MiB request fell from 54.83 to 15.19 ms. Gzip fell from 54.73 to 15.29 ms. Separate new installation paths from subsequent launches. The small startup differences do not establish a gain.

@@ -1,5 +1,9 @@
 # Session handoff
 
+## December 16, 2026 · Crucible (branch crucible/2026-12-16, unreleased)
+
+Full report: [CRUCIBLE_2026-12-16](CRUCIBLE_2026-12-16.md). Readiness is conditional: no product blocker, but Developer ID, notarization and the person-only checks remain. Fixed: built-in feeds that hide a DTD with UTF-7 or EBCDIC (D1), a damaged library reported as a storage problem while writes continued (D2), a date formatter and regex built per ingested story (D11), and a Mark All button that looked disabled (D10). The release candidate from ed58725 is signed with Apple Development and packaged in `scratch/crucible/artifacts/wireshadows/`. The stress tools live in `tests/manual/crucible*` and run against isolated homes only. Next: notarize, have a person check VoiceOver, menus and key-window appearance, and time the five core jobs. Side effect: app launches with temporary homes use test-namespaced preference domains (`ai.shadowfetch.wireshadows.test.<hash>`, see `Paths.swift`), as in earlier cycles; the real domain and library were not touched. Nothing pushed, tagged, installed into /Applications or released.
+
 ## December 15, 2026 · first batch: triage (branch improve/first-batch, unreleased)
 
 Mark All as Read (⌘K) and Mark Older Than This as Read (⌥⌘K) replace Mark Page Read. They cover every page of the view, stop at the event high-water mark of the loaded list, and register undo (⌘Z plus an 8 s banner). N, M, S and O join J and K in the key monitor. New libraries turn on delayed marking. Under Unread the marked story stays listed until the selection moves. Reader writes are queued, not dropped. Scorecard: [PRODUCT_EXCELLENCE_TRIAGE](PRODUCT_EXCELLENCE_TRIAGE.md). Needs a person: ⌘K/⌘Z in the real menus, the banner in light and dark, VoiceOver announcement, single keys with real focus. No version bump, push or install.

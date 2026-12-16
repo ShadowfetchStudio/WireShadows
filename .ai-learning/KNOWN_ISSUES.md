@@ -12,6 +12,7 @@ Found by Crucible and left open (by design or low impact):
 - **Items dated more than five minutes ahead are dropped as old** outside preview. Matches the Python reference.
 - **Damage SQLite hasn't read yet isn't detected.** Garbage in pages no operation touched went unnoticed until read. A backup runs a full integrity check.
 - **An error response over 4 MiB reports a size error,** losing the status code and `Retry-After`.
+- **The release packager has no notarized path.** `tools/package_release.py` compares the bundle with an exact file list and always writes `notarized: false`; a stapled ticket (`Contents/CodeResources`) would be refused. `scripts/install.sh` picks only Apple Development identities. Read from the code; notarization has not been attempted.
 - **Large undo receipts stay on the undo stack:** about 86 MiB after Mark All at 200,000 stories, released when the entry leaves the stack.
 
 Fixed in 1.6.0 (each with a regression test in `tests/test_integrity.py`): the `FreshnessStore.markBatch` unchecked steps and COMMIT, the `seen.sqlite` open on the main actor, NUL truncation in SQLite text binds, the missing bridge `Host` check, and the write lock taken by `library()`/`editorial()`.

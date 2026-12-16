@@ -9,7 +9,9 @@
 - **`cond ? Color.accentColor : .secondary` is `Color.secondary`,** while `.foregroundStyle(.secondary)` alone is hierarchical and draws much lighter on a borderless button. Two neighbouring toolbar icons looked enabled and disabled for that reason.
 - **libcurl accepts a truncated gzip body** when `Content-Length` matches; the XML parser rejects the result. Test that layer, not the transport, for truncation.
 - **`hdiutil attach` was denied** in the agent sandbox; `diskutil image attach --mountOptions nobrowse` mounted a scratch disk image for disk-full tests, and `hdiutil detach` released it.
-- **Stress tools live in `tests/manual/`:** `crucible.sh` builds `CrucibleStress` (scale, concurrent, writer/verify, corrupt-open, feeds, endurance) and the loopback transport fuzzer. All refuse to run without a test `WIRESHADOWS_HOME`.
+- **Stress tools live in `tests/manual/`:** `crucible.sh` builds `CrucibleStress` (scale, concurrent, writer/verify, corrupt-open, feeds, endurance) and the loopback transport fuzzer. All refuse to run without a test `WIRESHADOWS_HOME`. `crucible_endurance.sh` is the ready 8 h run (480 minutes).
+- **Compare launch times with the same signing mode.** Two ad hoc builds matched (261 ms medians); the hardened, Apple Development–signed RC took about 45 ms longer on a fresh home only. Measure code changes ad hoc against ad hoc.
+- **Footprint after Mark All is not a stable single-run number.** At 50,000 stories one run started at 16 MiB and another at 71 MiB before marking. Pair runs before attributing memory.
 
 ## First batch (triage)
 
