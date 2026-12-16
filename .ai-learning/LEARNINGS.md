@@ -1,5 +1,14 @@
 # Learnings
 
+## First batch (triage)
+
+- **`UndoManager` does not retain its target.** A `registerUndo(withTarget:)` target that only the handler's argument refers to is freed, and the later undo or redo crashes with SIGSEGV. Capture the object strongly inside the handler and ignore the argument.
+- **Register the inverse synchronously inside undo and redo.** An async write that registers later lands on the undo stack and clears redo. Keep a mutable record whose receipt the queued write updates.
+- **Harness undo tests:** set `groupsByEvent = false` and wrap registrations outside undo/redo in `beginUndoGrouping`/`endUndoGrouping`.
+- **Bulk SQLite writes:** pass `[[id, revision]]` as one JSON argument and use `INSERT … SELECT … FROM json_each(?) WHERE true ON CONFLICT …` (the `WHERE true` avoids the upsert parse ambiguity). `UPDATE … FROM json_each(?)` needs SQLite 3.33+, which macOS 14 has.
+- **Exact REAL round-trip:** `printf('%!.17g', x)` text stored back into a REAL column matched in 200,000 random timestamps on SQLite 3.54. `run` returns NULL as "", so wrap nullable REALs in `CASE WHEN … IS NULL THEN NULL ELSE printf(…) END` and bind `NULLIF(?, '')`.
+- **Guide values that are one capital letter** look like document names to `test_help_only_uses_bundled_local_references`. Keep key labels like `"J  K  N"`.
+
 ## 1.7.1
 
 - Enforce the limit on decoded chunks. Test exactly the cap and one byte over. Reject stale redirect headers when a new response begins.

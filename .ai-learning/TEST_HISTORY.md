@@ -1,5 +1,7 @@
 # Test history
 
+December 15, 2026 · improve/first-batch · baseline f25f5d0: 537 passed, 0 build warnings. Tested ce8ed25 with the PROJECT_PROFILE command (legacy and load on, isolated homes, scratch build): 541 passed twice (131.16 s, 126.96 s), zero skips. Build: 0 warnings. A separate `-warnings-as-errors` release compile passed. Four new tests: three journal tests in `test_reader.py` and the triage workflow in `test_reader_load.py`. `test_integrity.py` adds the key and default checks. Offscreen renders (38 views) show the new header button at 305 pt. Not run: live keyboard, menus, VoiceOver, real network.
+
 December 15, 2026 · 1e4a854 · 537 passed, zero skipped, 141.24 s including legacy and load. Eight additional package and installer checks passed. Rendered 38 views. See [scope](../docs/ENGINEERING_1_7_1.md).
 
 December 15, 2026 · 1.7.0 candidate e5b65e9 · 536 passed, zero skips, 125.08 s. Baseline 531 passed, one skip. Seven standalone checks passed on the extracted app. See [scope and release limits](../docs/ENGINEERING_1_7.md#acceptance-record-and-open-gates).

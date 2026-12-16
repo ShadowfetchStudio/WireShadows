@@ -1,5 +1,9 @@
 # Session handoff
 
+## December 15, 2026 · first batch: triage (branch improve/first-batch, unreleased)
+
+Mark All as Read (⌘K) and Mark Older Than This as Read (⌥⌘K) replace Mark Page Read. They cover every page of the view, stop at the event high-water mark of the loaded list, and register undo (⌘Z plus an 8 s banner). N, M, S and O join J and K in the key monitor. New libraries turn on delayed marking. Under Unread the marked story stays listed until the selection moves. Reader writes are queued, not dropped. Scorecard: [PRODUCT_EXCELLENCE_TRIAGE](PRODUCT_EXCELLENCE_TRIAGE.md). Needs a person: ⌘K/⌘Z in the real menus, the banner in light and dark, VoiceOver announcement, single keys with real focus. No version bump, push or install.
+
 ## December 15, 2026 · 1.7.1 local build 9
 
 See [engineering review](../docs/ENGINEERING_1_7_1.md) and [workspace scorecard](PRODUCT_EXCELLENCE_1_7_1.md). Tested code 1e4a854. Keep redirected public requests separate from custom feeds and credentialed traffic. Review in Timeline keeps acknowledgment explicit. Validate real redirect compatibility, multiple pending revisions, live keyboard navigation and VoiceOver next. No release or live installation.

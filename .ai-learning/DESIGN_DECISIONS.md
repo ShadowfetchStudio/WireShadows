@@ -29,3 +29,12 @@ Already met before this cycle (verified in code): three-column `NavigationSplitV
 - [x] First launch ended on an empty list until the 2 s auto-refresh grace, with an indeterminate spinner → Start Reading with "Get stories now" refreshes immediately; determinate `ProgressView` "n of N desks". New libraries start with 11 general desks (`Desk.starter`), Markets/Polymarket/Weather opt-in. Verified: starter set in harness; time to a populated feed on a real network was not measured.
 - [ ] Settings window is a fixed 704×590 frame → kept (macOS settings windows are conventionally fixed); revisit if panes grow.
 - [ ] Accessibility automation: an offscreen accessibility-tree audit returned zero elements (SwiftUI builds the tree lazily for real AX clients), so it was removed rather than reported as a pass. VoiceOver order, hit targets and Increase Contrast need a person.
+
+## First batch: triage (2026-12-15)
+
+- **Undo instead of confirmation for bulk read marks.** The receipt records each story's previous `read_at`/`read_revision`. Undo restores only rows that still carry the bulk mark, so a later manual mark wins. Redo re-marks only rows still in their restored state at the same revision.
+- **Event boundary.** Bulk marks skip stories whose `event_seq` exceeds the `events` AUTOINCREMENT high-water mark read with the list, so a revision that lands between loading and pressing ⌘K stays unread.
+- **Unread filter and delayed marking.** The old code skipped marking under Unread to stop the row vanishing. Now it marks and passes the ID as `ReaderQuery.keep`, so the row stays until the selection moves and leaves on the next reload. A manual M or Mark Read still removes the row at once, as before.
+- **Single keys follow the J/K gate.** M, S, O and N fire whenever J and K do: reader window key, no sheet or panel, no text field or field editor first responder, no modifiers. They also work with focus in the reader pane, so behaviour matches J and K. M and S are ignored while a write is saving, so a double press never acts on stale state.
+- **Mark-on-select default.** Only `beginProfile` for a fresh, non-recovered start without an imported value turns it on. `init` keeps reading the saved value, and an existing library without the key stays off.
+- **`StoryStore.markPageRead` stays** for its revision-pinned semantics and test, but no UI calls it.

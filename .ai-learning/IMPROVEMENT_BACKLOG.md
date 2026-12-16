@@ -2,7 +2,7 @@
 
 Done in 1.6.0: markBatch transaction handling, lazy `seen.sqlite` open, NUL-safe binding, bridge Host allowlist, read-only `library()`/`editorial()`. See [SESSION_HANDOFF](SESSION_HANDOFF.md).
 
-1. **Hands-on UI pass** (needs a person): J/K/Space in the real window, ⌘F presenting the toolbar field, ⌃⌘I, VoiceOver order, Full Keyboard Access, Increase Contrast. Then add XCUITest-style automation if an Xcode project is ever introduced.
+1. **Hands-on UI pass** (needs a person): J/K/N/M/S/O/Space in the real window, ⌘K/⌥⌘K and ⌘Z/⇧⌘Z in the menus, the Undo banner and its VoiceOver announcement, ⌘F presenting the toolbar field, ⌃⌘I, VoiceOver order, Full Keyboard Access, Increase Contrast. Then add XCUITest-style automation if an Xcode project is ever introduced.
 2. **Measure first launch to a populated feed** on a real network with a temp `WIRESHADOWS_HOME`, and consider showing stories per desk as they arrive instead of after the whole refresh.
 3. **Exercise the public HTTPS redirect path on real networks.** Build 9 uses socket-checked libcurl after the first redirect. Verify the publisher inventory, including proxy and IPv6-only behavior. Keep credentialed requests separate.
 4. **Move Keychain reads off the main actor** (`SettingsStore.readCredential` callers in `HermesClient`, `Engine.agentIdentity`).
