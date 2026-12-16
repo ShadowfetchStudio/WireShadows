@@ -1,5 +1,9 @@
 # WireShadows validation
 
+## 1.8.0 release (build 10)
+
+The [Crucible certification report](../.ai-learning/CRUCIBLE_2026-12-16.md) covers the code in this release: defects found and fixed, stress, crash, corruption and endurance runs, performance at up to 200,000 stories, the signed release candidate and the checks that still need a person. Its readiness is conditional because the build is signed with Apple Development and not notarized, and VoiceOver, live menus and a macOS 14 Mac have not been checked by a person.
+
 ## 1.7.1 local candidate
 
 See the [build 9 engineering review](ENGINEERING_1_7_1.md) for measured results, local install checks, network compatibility limits and open distribution gates.

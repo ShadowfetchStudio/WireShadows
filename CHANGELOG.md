@@ -2,23 +2,28 @@
 
 ## Unreleased
 
+## WireShadows 1.8.0 (2026-12-16)
+
+Build 10. This is the first release published since 1.5.0. It also contains the 1.6.0, 1.6.1, 1.7.0 and 1.7.1 local candidates listed below, which were never published, so read those sections too if you are upgrading from 1.5.0. The app is signed for development (Apple Development, team MJ53Q33F9P) with the hardened runtime. It is not notarized, so macOS may block the first launch of a downloaded copy; see [Mac installation](docs/MAC_INSTALL.md). The [Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md) records how this build was tested and what is still open.
+
 - Mark every story in the current view as read with ⌘K, or the selected story and those below it with ⌥⌘K. Both cover all pages and filters. A banner offers Undo, and ⌘Z restores exactly the earlier read marks. Mark Page Read and its confirmation are gone.
 - Triage from the keyboard: N opens the next unread story (wrapping to the top), M toggles read, S saves and O opens the original. Single keys never act while you type.
 - New libraries mark a story read 750 ms after you select it. Existing libraries keep their setting. Under the Unread filter the story now gets marked too and stays listed until you move on.
 - A change made while another was saving, such as a delayed read mark, now waits its turn instead of being dropped.
 - Built-in feeds declared in UTF-7, EBCDIC or another encoding that disguises markup are now refused, and the feed parser stops at any DTD declaration. Feeds in UTF-8, Latin, Windows and common CJK encodings still load.
 - A damaged library file is now named as such, with recovery steps in Help → Backups and the Operations guide, instead of advice about storage limits. WireShadows then stops saving to that file so later read marks, edits and refreshes can't spread the damage.
-- The Mark All as Read button now uses the same color as Filters and dims only when it's unavailable. Before, it drew lighter than Filters even when enabled. VoiceOver announces the short notes shown at the top of the list, such as “No unread stories here.”
+- Refresh no longer builds a new date formatter and pattern for every story it stores. In paired test runs this cut processor time per batch of stories by an estimated 15–25 %. Stored dates are unchanged.
+- The Mark All as Read button now uses the same color as Filters and dims only when it's unavailable. Before, it drew lighter than Filters even when enabled. The short notes shown at the top of the list, such as “No unread stories here.”, are now posted as VoiceOver announcements. Nobody has listened to them with VoiceOver yet.
 - No data migration or new dependency.
 
-## WireShadows 1.7.1 (build 9, local candidate)
+## WireShadows 1.7.1 (build 9, local candidate, included in 1.8.0)
 
 - Review followed changes directly in Timeline with ⇧⌘2. Unseen revisions have a text label. Mark Seen (⇧⌘M) acknowledges the displayed revision without clearing saved-search alerts or changing the read mark.
 - See which quick filters are on even without accent color. Review all followed updates from a previously filtered list. The empty view distinguishes completed reviews from a search with no matches.
 - Buffer decoded responses in bounded chunks. Redirects from built-in HTTPS sources use a fresh public request with socket checks. Some proxy-only networks may need a direct feed address. Custom feeds and agent endpoints keep their existing redirect restrictions.
 - No data migration or new dependency. Quit the previous copy before following the [Mac installation instructions](docs/MAC_INSTALL.md). This candidate has no notarization.
 
-## WireShadows 1.7.0 (build 8, local candidate)
+## WireShadows 1.7.0 (build 8, local candidate, included in 1.8.0)
 
 - Keep reading across pages with J and K. Marking a story read in Unread keeps you near the same row. Retry a failed page without losing the current page.
 - Find related reports from a publisher in the story menu. See active advanced filters above results and clear them without starting over. Timeline shows changed fields and opens the newest entry first.
@@ -28,14 +33,14 @@
 
 Quit the app before upgrading. This version adds no journal migration or dependency. See [Mac installation](docs/MAC_INSTALL.md) for verification and interrupted installs. This candidate has not been notarized or published.
 
-## WireShadows 1.6.1 (2026-12-15)
+## WireShadows 1.6.1 (2026-12-15, local candidate, included in 1.8.0)
 
 - Choose a typeface, text size and compact list from Reading Options in the toolbar. Existing libraries keep their text size and start with serif text and excerpts.
 - Light and dark reading surfaces use stronger metadata contrast. Open Original stays labeled in a narrow column. Share is in the toolbar and context menu.
 - Compare reports in separate columns that stack in narrow windows. The inspector puts the publisher and website together.
 - Find the review queue and alerts inbox at the top of Research Library. Expand Save Filters and Watch for Changes for watchlist tools. Notes and drafts have more writing space around the text.
 
-## WireShadows 1.6.0 (2026-12-15)
+## WireShadows 1.6.0 (2026-12-15, local candidate, included in 1.8.0)
 
 Reading, first launch and reliability.
 

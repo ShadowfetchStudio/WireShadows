@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_macos_skill_and_version_parity():
     mac_version = re.search(r'static let appVersion = "([^"]+)"', (ROOT / "Sources/APIContract.swift").read_text())[1]
-    assert mac_version == "1.7.1"
+    assert mac_version == "1.8.0"
     assert f"<string>{mac_version}</string>" in (ROOT / "build.sh").read_text()
     skill = (ROOT / "skills/wireshadows/SKILL.md").read_text()
     assert f"version: {mac_version}" in skill

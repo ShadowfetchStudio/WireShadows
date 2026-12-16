@@ -1,6 +1,6 @@
 # Project profile
 
-- **Product:** WireShadows 1.7.1 (build 9), a native Mac news reader and research workstation. It continues Agent News Bot 1.4.0; the owner now starts with a fresh library, so nothing may depend on an Agent News Bot install. See [README](../README.md).
+- **Product:** WireShadows 1.8.0 (build 10), a native Mac news reader and research workstation. It continues Agent News Bot 1.4.0; the owner now starts with a fresh library, so nothing may depend on an Agent News Bot install. See [README](../README.md).
 - **Platform:** Apple Silicon only (`arm64-apple-macos14.0`), macOS 14 minimum. `build.sh` rejects every other architecture.
 - **Stack:** about 11.6k lines of SwiftUI/AppKit in `Sources/` plus a libcurl feed transport in `Sources/Native/FeedTransfer.c`. Local SQLite through the C API. There is no Xcode project or SwiftPM package; `build.sh` calls `swiftc` directly.
 - **Python:** 3.10+ recovery helpers in `tools/recovery/`, bundled into the app. The test-only historical reference implementation lives in `tests/reference/agent_newsbot`.
