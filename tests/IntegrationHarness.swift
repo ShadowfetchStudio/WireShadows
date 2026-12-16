@@ -378,6 +378,31 @@ import WireFeedTransport
             } catch { try output(["error": "invalid feed"]) }
             return
         }
+        if args[1] == "stamp-parity" {
+            // The shared formatter must match a fresh one exactly, including the
+            // millisecond rounding near whole seconds, from several threads at once.
+            var times: [Double] = [0, -1, 0.9999999, 59.9999, -0.5, 1797432021.999999, -48463720473.00048, 253402300799.9999]
+            var seed: UInt64 = 0x5EED
+            for index in 0..<4000 {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                let time = Double(seed >> 11) / Double(1 << 53) * 9e9 - 2e9
+                // Half land within a millisecond of a whole second.
+                times.append(index % 2 == 0 ? time : time.rounded(.down) + 0.9995 + Double(index % 5) * 0.0001)
+            }
+            let all = times
+            let mismatches = await withTaskGroup(of: Int.self) { group in
+                for part in 0..<8 {
+                    group.addTask {
+                        all.enumerated().filter { $0.offset % 8 == part }.reduce(0) { count, item in
+                            let date = Date(timeIntervalSince1970: item.element)
+                            return count + (DateStamp.stamp(date) == ISO8601DateFormatter().string(from: date) ? 0 : 1)
+                        }
+                    }
+                }
+                return await group.reduce(0, +)
+            }
+            try output(["checked": all.count, "mismatches": mismatches]); return
+        }
         if args[1] == "rss-parse-ungated" {
             // Skips FeedXML.check to prove the parser itself refuses DTD declarations.
             let xml = XMLParser(data: try Data(contentsOf: URL(fileURLWithPath: args[2]))), delegate = RSSParser()

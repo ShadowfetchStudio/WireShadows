@@ -14,7 +14,7 @@ enum SnapshotPolicy {
                 guard let date = article.published ?? firstSeen,
                       date >= cutoff, date <= now.addingTimeInterval(300) else { continue }
                 wire["carried"] = carried
-                if wire["first_seen"] == nil, let firstSeen { wire["first_seen"] = ISO8601DateFormatter().string(from: firstSeen) }
+                if wire["first_seen"] == nil, let firstSeen { wire["first_seen"] = DateStamp.stamp(firstSeen) }
                 // Refresh legacy draft lengths without changing immutable journal events.
                 let (tweet, count) = Hashtagger.tweet(title: article.title, url: article.url, tags: article.hashtags)
                 wire["tweet"] = tweet; wire["tweet_chars"] = count

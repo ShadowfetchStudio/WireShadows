@@ -961,6 +961,10 @@ def test_native_atom_markup_alternate_link_and_invalid_document(swift_harness, t
     assert swift(swift_harness, "rss-parse", feed)["error"] == "invalid feed"
 
 
+def test_shared_date_stamp_matches_fresh_formatter(swift_harness):
+    assert swift(swift_harness, "stamp-parity") == {"checked": 4008, "mismatches": 0}
+
+
 def _hidden_dtd_feeds():
     dtd = '<!DOCTYPE rss [<!ENTITY secret "hidden entity text">]>'
     body = dtd + '<rss><channel><item><title>Entity &secret; headline</title><link>https://example.com/a</link></item></channel></rss>'

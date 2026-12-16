@@ -133,7 +133,7 @@ struct Article: Identifiable, Hashable, Codable {
         if let raw = extra["metadata"], let data = raw.data(using: .utf8),
            let metadata = try? JSONSerialization.jsonObject(with: data) { details["metadata"] = metadata }
         return ["id": id, "desk": desk.rawValue, "category": desk.title, "title": title,
-            "url": url, "source": source, "published": published.map { ISO8601DateFormatter().string(from: $0) } ?? "",
+            "url": url, "source": source, "published": published.map(DateStamp.stamp) ?? "",
             "summary": summary, "tweet": tweet, "tweet_chars": tweetChars, "hashtags": hashtags, "extra": details]
     }
 
@@ -305,6 +305,7 @@ enum HTMLText {
 }
 
 enum CanonicalURL {
+    private static let escapes = try! NSRegularExpression(pattern: "%[0-9a-fA-F]{2}")
     /// Identity v2. Query order, duplicate keys, flags, plus signs and path slashes are significant.
     static func fingerprint(_ input: String) -> String {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -313,9 +314,8 @@ enum CanonicalURL {
         if host.contains(":") && !host.hasPrefix("[") { host = "[" + host + "]" }
         if let port = components.port, !((scheme == "http" && port == 80) || (scheme == "https" && port == 443)) { host += ":\(port)" }
         func uppercaseEscapes(_ value: String) -> String {
-            let regex = try! NSRegularExpression(pattern: "%[0-9a-fA-F]{2}")
             var result = value
-            for match in regex.matches(in: value, range: NSRange(value.startIndex..., in: value)).reversed() {
+            for match in escapes.matches(in: value, range: NSRange(value.startIndex..., in: value)).reversed() {
                 if let range = Range(match.range, in: result) { result.replaceSubrange(range, with: String(result[range]).uppercased()) }
             }
             return result
@@ -336,6 +336,14 @@ enum DateStamp {
     // observation, row and revision in the retained library.
     private static let whole = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
     private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    // A shared ISO8601DateFormatter keeps journal text byte-identical (it rounds to
+    // the millisecond before dropping fractions; the format style truncates). The
+    // lock covers the class's undocumented thread safety.
+    nonisolated(unsafe) private static let stampFormatter = ISO8601DateFormatter()
+    private static let stampLock = NSLock()
+
+    /// The same text as `ISO8601DateFormatter().string(from:)`, without building a formatter each time.
+    static func stamp(_ date: Date) -> String { stampLock.withLock { stampFormatter.string(from: date) } }
 
     static func parse(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
