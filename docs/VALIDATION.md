@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 13 · Search and recovery](../.ai-learning/CRUCIBLE_2026-12-17_R13.md) · The opt-in load suite passed all 11 cases. A separate selection passed 90 tests covering the reader, application recovery, documented backups, integrity and recovery. These selections overlap the earlier checks. First setup still takes seconds. These are database observations during concurrent tests. UI responsiveness and time to correct a saved search remain open.
+
 [Round 12](../.ai-learning/CRUCIBLE_2026-12-17_R12.md) · Search entries changed by another writer are now rebuilt in short committed slices. A search interrupted by the next keystroke keeps the finished work, and another process can save between slices instead of waiting for the whole rebuild. The first search after a large external edit still takes about three seconds without progress. Writers that poll are not guaranteed a turn between slices. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
 
 [Round 11](../.ai-learning/CRUCIBLE_2026-12-17_R11.md) · An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction. Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.

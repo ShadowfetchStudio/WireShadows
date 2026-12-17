@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**[Round 13 · Search and recovery](CRUCIBLE_2026-12-17_R13.md)** · First setup still takes seconds. These are database observations during concurrent tests. UI responsiveness and time to correct a saved search remain open.
+
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). The first search after a large external edit still takes about three seconds without progress. Writers that poll are not guaranteed a turn between slices. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
 
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.

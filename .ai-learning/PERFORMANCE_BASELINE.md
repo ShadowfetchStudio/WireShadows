@@ -1,5 +1,7 @@
 # Performance baseline
 
+**[Round 13 · Search and recovery](CRUCIBLE_2026-12-17_R13.md)** · On 30,000 synthetic stories (942 MiB), first setup took 4.748 s. Across 25 queries per case, rare search measured 32.1 ms median and 36.4 ms p95. No-match p95 was 28.7 ms. Latest, saved, publisher and desk queries were at or below 7.6 ms p95. In a separate 6,000-entry interruption test, a merge waited 207 ms. Cancellation at 269.4 ms retained 1,822 entries. Retry took 664.2 ms.
+
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). On the 942 MiB, 30,000-story fixture, the first search after another writer changed every story took a median of 2,965.8 ms before and 3,062.7 ms after, with CPU 2,751.1 and 2,624.1 ms. Another process waiting to write waited 2,636.6 ms before and 90.3 ms after. Five alternating runs overlapped other work.
 
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). The 10,000-story fixture occupied 307.2 MiB. Initial setup took 1,735 ms. The latest list, rare search and absent search had p95 times of 10.0, 15.1 and 15.4 ms.

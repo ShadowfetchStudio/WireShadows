@@ -1,5 +1,7 @@
 # Test history
 
+**[Round 13 · Search and recovery](CRUCIBLE_2026-12-17_R13.md)** · The opt-in load suite passed all 11 cases. A separate selection passed 90 tests covering the reader, application recovery, documented backups, integrity and recovery. These selections overlap the earlier checks. On 30,000 synthetic stories (942 MiB), first setup took 4.748 s. Across 25 queries per case, rare search measured 32.1 ms median and 36.4 ms p95. No-match p95 was 28.7 ms. Latest, saved, publisher and desk queries were at or below 7.6 ms p95. In a separate 6,000-entry interruption test, a merge waited 207 ms. Cancellation at 269.4 ms retained 1,822 entries. Retry took 664.2 ms.
+
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The first collection failed because the selected Python environment lacked feedparser. Using the existing WireShadows environment, 27 reader tests passed and one large opt-in test was skipped. Cases include a same-timestamp edit and a cancelled rebuild with an intervening merge.
 
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). The new interrupted rebuild test failed three times on the base and passed three times after the fix. The arm64 build had no warnings and passed signature verification. With historical migration, load tests and packaged helpers enabled, the complete result was 562 passed in 126.75s (0:02:06). Three ThreadSanitizer rounds had no reports.

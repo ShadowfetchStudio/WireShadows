@@ -1,5 +1,7 @@
 # WireShadows continuous review
 
+**[Round 13 · Search and recovery](CRUCIBLE_2026-12-17_R13.md)** · Reopen a saved query during a large external edit. Time the first visible result, change the filter mid-rebuild and check selection and stale rows. Compare cold setup with warm search separately.
+
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · Reopen a saved query while new reports arrive. Time a search correction and verify the selected story remains visible without stale results.
 
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). Show progress or results during a long rebuild and time the five core jobs for new and returning users. Repeat the rebuild while a feed refresh writes continuously and record the longest writer wait.
