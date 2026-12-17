@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Repeated reader tests covered paging, search, save and undo on 10,000 generated articles. [Round 5 results and open checks](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
+
 Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.
 
 The menu bar now announces WireShadows instead of Radio. Local ad hoc builds enable hardened runtime. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).

@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 5](../.ai-learning/CRUCIBLE_2026-12-16_R5.md) · Repeated reader tests covered paging, search, save and undo on 10,000 generated articles. Interrupting a notes edit and migrating an offline library still need checks.
+
 The [round 4 test record](../.ai-learning/CRUCIBLE_2026-12-16_R4.md) covers the staged executable checks, isolated restarts and open limits. GitHub hosting and macOS Gatekeeper acceptance are separate checks.
 
 **WireShadows 1.8.1 build 13 · source candidate · December 16, 2026.** [Round 4 evidence](../.ai-learning/CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.

@@ -1,5 +1,7 @@
 # Project profile
 
+**Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Repeated reader tests covered paging, search, save and undo on 10,000 generated articles.
+
 The menu bar now announces WireShadows instead of Radio. Local ad hoc builds enable hardened runtime. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
 
 **WireShadows 1.8.1 build 13 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.

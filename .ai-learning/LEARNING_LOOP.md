@@ -13,7 +13,7 @@ Run `python3 -B .ai-learning/loop.py` from the project root to see the next expe
 
 ## How results change the next run
 
-A blocker remains first until a matched pass addresses it. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
+Each blocked fixture stays visible until a measured pass matches its metric, unit, direction and fixture. A pass on a second fixture cannot clear the first. Use the listed round and note to recover the original conditions. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
 
 ## Five experiments from round 4
 
@@ -26,3 +26,15 @@ A blocker remains first until a matched pass addresses it. A numerical change in
 | Certification | Start from the last public library schema with a saved search and no network. | Open a revision and export notes after upgrading in a separate account. |
 
 [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md) · [Append-only observations](experiments.jsonl) · [Open work](IMPROVEMENT_BACKLOG.md)
+
+## Five experiments from round 5
+
+[Evidence and remaining risks](CRUCIBLE_2026-12-16_R5.md). Run the ranked plan first to see any earlier blockers.
+
+| Pass | Next experiment | Decision check |
+| --- | --- | --- |
+| Destruction | Interrupt a database write with a generated draft twice, once before commit and once after. | Check that reopening restores either complete revision and preserves the saved story ID. |
+| Reconstruction | Restore one damaged index from a copied database and repeat the lost-save case. | Compare saved flags, notes and article counts before discarding the damaged copy. |
+| Acceleration | Split rare search by cold index creation, warm lookup and story text retrieval at 10k and 30k items. | Accept a change only if rare and absent query p95 improve without slowing the default desk. |
+| Refinement | Press Command-F while a filter is open, clear the search, then undo a save. | Confirm focus and scroll position return to the same headline by stable ID. |
+| Certification | Upgrade a library containing saved filters offline and restart twice. | Verify the migration is idempotent and leaves the old library recoverable. |

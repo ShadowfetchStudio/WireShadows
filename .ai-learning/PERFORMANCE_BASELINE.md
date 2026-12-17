@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
+
 ## Crucible, December 16, 2026
 
 [Report with loads and methods](CRUCIBLE_2026-12-16.md#performance-and-memory). Tool: `tests/manual/CrucibleStress.swift` (build with `tests/manual/crucible.sh`), synthetic stories, 500-article batches.

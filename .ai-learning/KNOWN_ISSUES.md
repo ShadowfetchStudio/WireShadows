@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Interrupting a notes edit and migrating an offline library still need checks.
+
 The ranked list with fix ideas is in [IMPROVEMENT_BACKLOG](IMPROVEMENT_BACKLOG.md). Open release checks are listed in [VALIDATION → Remaining checks](../docs/VALIDATION.md#remaining-checks).
 
 Fixed in the 2026-12-16 Crucible (see [CRUCIBLE_2026-12-16](CRUCIBLE_2026-12-16.md)): built-in feeds in UTF-7 or EBCDIC carried a DTD past the byte check, and a damaged journal was reported as a storage-limit problem while writes continued on it.
