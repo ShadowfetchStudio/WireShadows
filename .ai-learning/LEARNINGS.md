@@ -1,5 +1,7 @@
 # Learnings
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 ## Crucible (2026-12-16)
 
 - **A byte check for `<!DOCTYPE` only works for ASCII-compatible encodings.** libxml2 honours a declared UTF-7 or IBM037 encoding (and detects EBCDIC from the first bytes), where markup uses other bytes. Gate the declared encoding and the first byte, and abort from the `XMLParserDelegate` DTD callbacks as a second layer.

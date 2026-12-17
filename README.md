@@ -131,3 +131,7 @@ Open **Timeline** to see the newest retained change expanded. Compare earlier an
 WireShadows 1.8.1 continues the history of Agent News Bot 1.4.0, which it replaces. The supported product is the native ARM64 Mac app. The former Linux service and installer have been retired. A test-only compatibility harness in [tests/reference](tests/reference/README.md) exercises historical data and v1 compatibility. It is excluded from the app. Older product documents are preserved in [history](docs/history/README.md).
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
+
+## Continuous quality review
+
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 4 findings](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

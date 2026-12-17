@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 Done in 1.6.0: markBatch transaction handling, lazy `seen.sqlite` open, NUL-safe binding, bridge Host allowlist, read-only `library()`/`editorial()`. See [SESSION_HANDOFF](SESSION_HANDOFF.md).
 
 1. **Hands-on UI pass** (needs a person): J/K/N/M/S/O/Space in the real window, ⌘K/⌥⌘K and ⌘Z/⇧⌘Z in the menus, the Undo banner and its VoiceOver announcement, ⌘F presenting the toolbar field, ⌃⌘I, VoiceOver order, Full Keyboard Access, Increase Contrast. Then add XCUITest-style automation if an Xcode project is ever introduced.
