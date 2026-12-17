@@ -227,3 +227,14 @@ def test_restore_rechecks_hash_after_source_changes(home, tmp_path, monkeypatch)
         recovery.restore(archive, tmp_path / "restored")
     assert (tmp_path / "restored/RECOVERY_INCOMPLETE.json").exists()
     assert not (tmp_path / "restored/RECOVERY.json").exists()
+
+
+def test_backup_rejects_modified_reader_trigger(home):
+    path = home[0] / "stories.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE reader_dirty(story_id TEXT PRIMARY KEY)")
+        for _, _, sql in recovery.READER_TRIGGERS:
+            db.execute(sql.replace("OR IGNORE", "OR REPLACE"))
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    with pytest.raises(recovery.RecoveryError, match="Unexpected executable"):
+        recovery.inspect(path, "stories.sqlite", time.monotonic() + 30)

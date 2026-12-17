@@ -1,5 +1,7 @@
 # Test history
 
+**Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). The arm64 build passed. Pytest passed 558 with one skip. An additional reader run passed eight tests including the 30,000-story workload and page retry.
+
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). Arm64 build passed. Pytest passed 555 tests with one skip. The separate 30,000-story benchmark passed six tests. Each paired run checked the first 50 items and one unique search result.
 
 **Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). All five reader load tests passed on the larger fixture. The full regression run passed 554 tests with one skip.

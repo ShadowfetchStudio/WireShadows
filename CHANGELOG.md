@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).
+
 The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
 
 Build 14 restores missing search entries from local evidence when a library reopens. [Round 7 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R7.md).

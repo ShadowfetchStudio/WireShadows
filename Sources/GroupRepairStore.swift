@@ -104,8 +104,8 @@ extension StoryStore {
                 try run(db, "INSERT INTO events(story_id,payload) VALUES (?,?)", [id, try encode(story)])
                 let seq = Int(try run(db, "SELECT last_insert_rowid()")[0][0])!
                 story["event_seq"] = seq
-                try indexReader(db, story: story, fallback: now.timeIntervalSince1970)
                 try run(db, "INSERT OR REPLACE INTO stories VALUES (?,?,?)", [id, try encode(story), String(now.timeIntervalSince1970)])
+                try indexReader(db, story: story, fallback: now.timeIntervalSince1970)
                 try run(db, "INSERT OR REPLACE INTO editorial VALUES (?,?)", [id, try encode(state)])
                 refs.append(["id": id, "revision": story["revision"]!, "editorial_version": state["version"]!, "event_seq": seq])
             }

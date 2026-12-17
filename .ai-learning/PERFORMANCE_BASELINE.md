@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). The 942 MiB fixture took 11.33 s to set up. Latest p95 was 21.6 ms and rare search p95 was 46.7 ms. An absent term reached 167.6 ms. The runs overlapped other work.
+
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). A 30,000-story run slowed from 2,729.5 to 3,693.5 ms for initial setup under changing load. A second comparison built both harnesses and cloned one fixture in A-B-B-A-B-A order. Median setup across three fresh databases per version was 7,961 ms before and 7,033 ms after. Median rare-query p95 over 25 repetitions per database was 31.15 and 26.82 ms. Ranges overlap. No speed credit is assigned.
 
 **Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). On a 942 MiB database with 30,000 synthetic stories, rare search p50/p95 was 27.5/32.2 ms and latest-list p95 was 7.2 ms. Initial setup took 4534.4 ms compared with 3511.4 ms previously under different concurrent loads. Rare-query setup on reopening took 8.5 ms, up from 1.7 ms. The integrity scan adds work at open.

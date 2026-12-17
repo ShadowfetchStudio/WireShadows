@@ -137,3 +137,24 @@ def test_initial_catalog_rejects_mismatched_payload_even_outside_filter(tmp_path
     with sqlite3.connect(path) as db:
         db.execute("UPDATE stories SET payload=? WHERE id='story-00104'", original)
     assert len(reader(path, q="orbit 104")["items"]) == 1
+
+
+@pytest.mark.parametrize("mode", ["update", "replace"])
+def test_reader_reindexes_changed_evidence_on_reopen(tmp_path, reader, mode):
+    path = tmp_path / "restored.sqlite"
+    seed(path, count=4)
+    assert len(reader(path, saved=True)["items"]) == 1
+    with sqlite3.connect(path) as db:
+        sid = "story-00000"
+        payload, updated = db.execute("SELECT payload,updated FROM stories WHERE id=?", (sid,)).fetchone()
+        story = json.loads(payload)
+        story["title"] = "Glacier survey"
+        if mode == "update":
+            db.execute("UPDATE stories SET payload=? WHERE id=?", (json.dumps(story), sid))
+        else:
+            db.execute("INSERT OR REPLACE INTO stories VALUES (?,?,?)", (sid, json.dumps(story), updated))
+        db.execute("DELETE FROM stories WHERE id='story-00003'")
+    assert len(reader(path, q="Glacier", saved=True)["items"]) == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM reader_catalog").fetchone() == (3,)
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)

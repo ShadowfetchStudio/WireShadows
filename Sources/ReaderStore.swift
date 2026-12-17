@@ -207,7 +207,31 @@ extension StoryStore {
         for (label, columns) in [("latest", ""), ("publisher", "source,"), ("desk", "desk,")] {
             try run(db, "CREATE INDEX IF NOT EXISTS reader_\(label) ON reader_catalog(\(columns)sort_at DESC,story_id)")
         }
+        // Other local writers can update evidence without knowing about the
+        // native search index. Invalidate only changed IDs, inside their write.
+        // Keep the active page intact for error recovery. Rebuild dirty
+        // entries on reopen in the same transaction as the missing-ID scan.
+        try run(db, "CREATE TABLE IF NOT EXISTS reader_dirty(story_id TEXT PRIMARY KEY)")
+        try run(db, """
+            CREATE TRIGGER IF NOT EXISTS reader_insert AFTER INSERT ON stories BEGIN
+              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+            END
+            """)
+        try run(db, """
+            CREATE TRIGGER IF NOT EXISTS reader_update AFTER UPDATE OF id,payload,updated ON stories BEGIN
+              INSERT OR IGNORE INTO reader_dirty VALUES(OLD.id);
+              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+            END
+            """)
+        try run(db, """
+            CREATE TRIGGER IF NOT EXISTS reader_delete AFTER DELETE ON stories BEGIN
+              DELETE FROM reader_dirty WHERE story_id=OLD.id;
+              DELETE FROM reader_catalog WHERE story_id=OLD.id;
+            END
+            """)
         if try !run(db, "SELECT 1 FROM migrations WHERE name='reader-v1'").isEmpty {
+            try run(db, "DELETE FROM reader_catalog WHERE story_id IN (SELECT story_id FROM reader_dirty)")
+            try run(db, "DELETE FROM reader_dirty")
             // Look up absent keys from the two covering indexes first. Only
             // decode evidence for gaps, never rewrite a story to repair search.
             var cursor = ""
@@ -247,6 +271,7 @@ extension StoryStore {
 
     func indexReader(_ db: OpaquePointer, story: [String: Any], fallback: Double) throws {
         guard let id = story["id"] as? String, !id.isEmpty else { throw Failure.database }
+        try run(db, "DELETE FROM reader_dirty WHERE story_id=?", [id])
         if story["merged_into"] != nil {
             try run(db, "DELETE FROM reader_catalog WHERE story_id=?", [id])
             return

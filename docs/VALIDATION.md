@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 9](../.ai-learning/CRUCIBLE_2026-12-17_R9.md) · On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same. Existing stale entries predating trigger installation need a rebuild. Older backup validators reject this schema. Live refresh before reopening and cold setup latency remain open.
+
 [Round 8](../.ai-learning/CRUCIBLE_2026-12-17_R8.md) · The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter. A mismatch requires restoration of the original story. There is no guided repair yet. Stale catalog fields on otherwise valid rows and large-library startup still need tests.
 
 [Round 7](../.ai-learning/CRUCIBLE_2026-12-17_R7.md) · Build 14 restores missing search entries from local evidence when a library reopens. Startup cost needs matched measurements. Existing but stale search text, corrupt source records and interrupted migrations need separate recovery trials.

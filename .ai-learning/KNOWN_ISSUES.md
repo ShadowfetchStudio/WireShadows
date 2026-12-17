@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). Existing stale entries predating trigger installation need a rebuild. Older backup validators reject this schema. Live refresh before reopening and cold setup latency remain open.
+
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). A mismatch requires restoration of the original story. There is no guided repair yet. Stale catalog fields on otherwise valid rows and large-library startup still need tests.
 
 **Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). Startup cost needs matched measurements. Existing but stale search text, corrupt source records and interrupted migrations need separate recovery trials.

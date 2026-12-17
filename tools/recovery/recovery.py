@@ -42,8 +42,24 @@ OPTIONAL_SCHEMAS = {"stories.sqlite": {
     "journal_retention": "id payload", "watch_clock": "id value", "watch_alerts": "name payload",
     "watch_matches": "alert story_id seq revision subscription_version seen_seq",
     "reader_story_state": "story_id read_at read_revision followed_at follow_seen_seq",
+    "reader_dirty": "story_id",
     "reader_catalog": "story_id sort_at source desk revision event_seq names desks terms",
 }}
+# Only the complete, literal set emitted by the native reader is valid.
+# Compare bodies as well as names so an altered trigger cannot enter a restore.
+READER_TRIGGERS = {
+    ("reader_insert", "stories", """CREATE TRIGGER reader_insert AFTER INSERT ON stories BEGIN
+  INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+END"""),
+    ("reader_update", "stories", """CREATE TRIGGER reader_update AFTER UPDATE OF id,payload,updated ON stories BEGIN
+  INSERT OR IGNORE INTO reader_dirty VALUES(OLD.id);
+  INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+END"""),
+    ("reader_delete", "stories", """CREATE TRIGGER reader_delete AFTER DELETE ON stories BEGIN
+  DELETE FROM reader_dirty WHERE story_id=OLD.id;
+  DELETE FROM reader_catalog WHERE story_id=OLD.id;
+END"""),
+}
 EXCLUDED = ["bridge credentials", "Keychain secrets", "application preferences and Linux config",
             "exported files and snapshots", "agent inboxes/outboxes", "application binaries"]
 
@@ -96,9 +112,14 @@ def inspect(path: Path, name: str, deadline: float):
         db.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise RecoveryError(f"SQLite integrity check failed: {name}")
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('view','trigger') LIMIT 1").fetchone():
+        triggers = set(db.execute("SELECT name,tbl_name,sql FROM sqlite_master WHERE type='trigger'"))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='view' LIMIT 1").fetchone():
             raise RecoveryError("Unexpected executable database schema")
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if triggers or "reader_dirty" in tables:
+            if (name != "stories.sqlite" or triggers != READER_TRIGGERS
+                    or not {"reader_dirty", "reader_catalog", "reader_story_state"} <= tables):
+                raise RecoveryError("Unexpected executable database schema")
         optional = OPTIONAL_SCHEMAS.get(name, {})
         if not set(SCHEMAS[name]) <= tables or tables - set(SCHEMAS[name]) - set(optional):
             raise RecoveryError(f"Unsupported database schema: {name}")
