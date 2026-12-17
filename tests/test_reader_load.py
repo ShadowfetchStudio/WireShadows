@@ -210,3 +210,71 @@ def test_live_search_sees_same_timestamp_edit_without_reopening(tmp_path, reader
     seed(path, count=4)
     result = reader(path, action="live-title", q="Glacier", saved=True)
     assert [row["id"] for row in result["items"]] == ["story-00000"]
+
+
+def test_interrupted_live_reindex_keeps_finished_batches_and_admits_a_merge(tmp_path, swift_harness, reader):
+    import subprocess
+    import threading
+    import time
+
+    count = 6000
+    path = tmp_path / "interrupted.sqlite"
+    seed(path, count=count)
+    request = tmp_path / "interrupted.json"
+    request.write_text(json.dumps(dict(action="interrupted-refresh", q="glacier bulletin", cancel_ms=250)))
+    env = dict(os.environ, HOME=str(tmp_path), CFFIXED_USER_HOME=str(tmp_path))
+    proc = subprocess.Popen([str(swift_harness), "reader", str(path), str(request)], env=env, text=True,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        assert proc.stderr.readline() == "opened\n"
+        # Another writer changes every title after the reader opened the library.
+        with sqlite3.connect(path, timeout=30) as db:
+            db.execute("UPDATE stories SET payload=json_set(payload,'$.title','Glacier bulletin '||id)")
+        proc.stdin.write("\n"); proc.stdin.flush()
+        assert proc.stderr.readline() == "refreshing\n"
+        merged = {}
+
+        def merge():
+            # Retire a saved story into another while the reader is reindexing.
+            time.sleep(0.1)
+            began = time.monotonic()
+            db = sqlite3.connect(path, timeout=30, isolation_level=None)
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                merged["wait_ms"] = (time.monotonic() - began) * 1000
+                db.execute("UPDATE stories SET payload=json_set(payload,'$.merged_into','story-00000') "
+                           "WHERE id='story-00025'")
+                db.execute("UPDATE stories SET payload=json_set(payload,'$.revision',6) WHERE id='story-00000'")
+                db.execute("COMMIT")
+            finally:
+                db.close()
+
+        writer = threading.Thread(target=merge)
+        writer.start()
+        assert proc.stderr.readline() == "cancelled\n"
+        writer.join(30)
+        with sqlite3.connect(path) as db:
+            dirty = {r[0] for r in db.execute("SELECT story_id FROM reader_dirty")}
+            catalog = dict(db.execute("SELECT story_id,terms FROM reader_catalog"))
+        # Rollback is per batch: every clean entry is current, and finished batches stay done.
+        assert all("glacier bulletin" in terms for sid, terms in catalog.items() if sid not in dirty)
+        assert len(dirty) < count, f"the interrupted reindex discarded every batch; merge waited {merged['wait_ms']:.0f} ms"
+        proc.stdin.write("\n"); proc.stdin.flush()
+        out, err = proc.communicate(timeout=120)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    result = json.loads(out)
+    print(f"merge wait {merged['wait_ms']:.1f} ms, interrupted after {result['interrupted_ms']:.1f} ms, "
+          f"{count - len(dirty)} of {count} kept, retry {result['retry_ms']:.1f} ms")
+    assert result["cancelled"] is True, result
+    assert "error" not in result, result
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*) FROM reader_dirty").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM editorial").fetchone() == (count // 25,)
+        assert not db.execute("SELECT 1 FROM reader_catalog WHERE story_id='story-00025'").fetchall()
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert result["saved"] == count // 25 - 1
+    ids = [row["id"] for row in result["items"]]
+    assert len(ids) == 50 and "story-00025" not in ids
+    assert ids == [row["id"] for row in reader(path, q="glacier bulletin")["items"]]

@@ -2,7 +2,7 @@
 
 # WireShadows
 
-**Source candidate · 1.8.1 build 18** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Existing downloads are unchanged.
+**Source candidate · 1.8.1 build 19** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Existing downloads are unchanged.
 
 A native Mac news reader and research workstation. Read an attributed excerpt, compare the reporting behind it, and follow what changes over time.
 
@@ -134,4 +134,4 @@ WireShadows 1.8.1 continues the history of Agent News Bot 1.4.0, which it replac
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 11 findings](.ai-learning/CRUCIBLE_2026-12-17_R11.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 12 findings](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

@@ -566,6 +566,38 @@ import WireFeedTransport
                         try store.run(db, "UPDATE stories SET payload=json_set(payload,'$.title',?) WHERE id=?",
                                       ["Glacier bulletin", "story-00000"])
                     }
+                case "bulk-edit-refresh":
+                    // Time the first read after another writer changed every story.
+                    _ = try store.readerPage(query)
+                    _ = try store.withDB { db in
+                        try store.run(db, "UPDATE stories SET payload=json_set(payload,'$.title','Glacier bulletin '||id)")
+                    }
+                    FileHandle.standardError.write(Data("refreshing\n".utf8))
+                    let cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+                    let began = Date()
+                    _ = try store.readerPage(query)
+                    extra["refresh_ms"] = -began.timeIntervalSinceNow * 1000
+                    extra["refresh_cpu_ms"] = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpu) / 1e6
+                case "interrupted-refresh":
+                    // The driver edits and merges stories from another process at each step.
+                    func handshake(_ step: String) {
+                        FileHandle.standardError.write(Data("\(step)\n".utf8))
+                        _ = readLine()
+                    }
+                    _ = try store.readerPage(query)
+                    handshake("opened")
+                    let began = Date()
+                    let refresh = Task.detached { try store.readerPage(query) }
+                    FileHandle.standardError.write(Data("refreshing\n".utf8))
+                    try await Task.sleep(for: .milliseconds(request["cancel_ms"] as? Int ?? 200))
+                    refresh.cancel()
+                    if case .failure(let error) = await refresh.result { extra["cancelled"] = error is CancellationError }
+                    else { extra["cancelled"] = false }
+                    extra["interrupted_ms"] = -began.timeIntervalSinceNow * 1000
+                    handshake("cancelled")
+                    let retried = Date()
+                    _ = try store.readerPage(query)
+                    extra["retry_ms"] = -retried.timeIntervalSinceNow * 1000
                 case "page-read":
                     let page = request["page"] as! [[String: Any]]
                     try store.markPageRead(page.map { (id: $0["id"] as! String, revision: $0["revision"] as! Int) })

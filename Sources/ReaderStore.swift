@@ -310,19 +310,31 @@ extension StoryStore {
         let update = (revision > 1 || first == nil) ? DateStamp.parse(story["updated_at"] as? String) : nil
         let original = (first ?? update)?.timeIntervalSince1970 ?? fallback
         let instant = revision > 1 ? max(update?.timeIntervalSince1970 ?? original, original) : original
-        let reports = story["sources"] as? [[String: Any]] ?? []
-        var names = [source], fields = story["hashtags"] as? [String] ?? []
-        func append(_ evidence: [String: Any]) {
-            fields.append(evidence["title"] as? String ?? "")
-            fields.append(evidence["summary"] as? String ?? "")
-            if let label = evidence["source"] as? String, !label.isEmpty { names.append(label) }
+        // Read reports as Foundation objects. Converting each nested report
+        // and observation to a Swift dictionary cost more than the indexing.
+        // An array or map with any non-object entry counts as empty, as before.
+        func objects(_ value: Any?) -> [NSDictionary] {
+            let all = (value as? NSArray).map { $0.compactMap { $0 as? NSDictionary } } ?? []
+            return all.count == (value as? NSArray)?.count ? all : []
         }
-        append(story)
-        for report in reports {
+        func values(_ value: Any?) -> [NSDictionary] {
+            guard let map = value as? NSDictionary else { return [] }
+            let all = map.allValues.compactMap { $0 as? NSDictionary }
+            return all.count == map.count ? all : []
+        }
+        var names = [source], fields = story["hashtags"] as? [String] ?? []
+        func append(title: Any?, summary: Any?, source: Any?) {
+            fields.append(title as? String ?? "")
+            fields.append(summary as? String ?? "")
+            if let label = source as? String, !label.isEmpty { names.append(label) }
+        }
+        func append(_ evidence: NSDictionary) {
+            append(title: evidence["title"], summary: evidence["summary"], source: evidence["source"])
+        }
+        append(title: story["title"], summary: story["summary"], source: story["source"])
+        for report in objects(story["sources"]) {
             append(report)
-            for value in (report["observations"] as? [String: [String: Any]] ?? [:]).values {
-                append(value)
-            }
+            for value in values(report["observations"]) { append(value) }
         }
         let publishers = Set(names).sorted()
         let terms = Set(fields + publishers).sorted().joined(separator: "\n")
@@ -411,9 +423,15 @@ extension StoryStore {
     }
 
     private enum ReaderRefresh: Error { case needed }
+    /// Work per write transaction while rebuilding changed entries. Other
+    /// writers and cancellation wait at most about this long.
+    static let readerRefreshSlice: TimeInterval = 0.05
 
     // Test freshness and read the page in the same SQLite snapshot. Only
     // acquire a write transaction if another writer invalidated an entry.
+    // Commit rebuilt entries in short slices: an interrupted read keeps the
+    // finished slices, and another process can write between them. The last
+    // slice and the read share one transaction, so the page is current.
     private func withCurrentReader<T>(_ read: (OpaquePointer) throws -> T) throws -> T {
         do {
             return try withDB(readOnly: true) { db in
@@ -423,27 +441,41 @@ extension StoryStore {
                 return try read(db)
             }
         } catch ReaderRefresh.needed {
-            return try withDB { db in
-                try refreshChangedStories(db)
-                return try read(db)
+            return try keepingLogOpen {
+                while true {
+                    let value: T? = try withDB(derived: true) { db in
+                        guard try refreshChangedStories(db, for: Self.readerRefreshSlice) else { return nil }
+                        return try read(db)
+                    }
+                    if let value { return value }
+                }
             }
         }
     }
 
-    private func refreshChangedStories(_ db: OpaquePointer) throws {
+    /// Rebuilds invalidated entries in batches of 96 until none remain (true)
+    /// or `budget` seconds have passed (false).
+    @discardableResult
+    private func refreshChangedStories(_ db: OpaquePointer, for budget: TimeInterval = .infinity) throws -> Bool {
+        let deadline = Date().addingTimeInterval(budget)
         while true {
             try Task.checkCancellation()
-            let keys = try run(db, "SELECT story_id FROM reader_dirty LIMIT 96")
-            if keys.isEmpty { return }
-            for key in keys {
-                guard let row = try run(db, "SELECT payload,updated FROM stories WHERE id=?", [key[0]]).first else {
-                    try run(db, "DELETE FROM reader_catalog WHERE story_id=?", [key[0]])
-                    try run(db, "DELETE FROM reader_dirty WHERE story_id=?", [key[0]])
+            // One query reads each batch with its evidence.
+            let rows = try run(db, """
+                SELECT d.story_id,s.id IS NULL,s.payload,s.updated
+                FROM reader_dirty d LEFT JOIN stories s ON s.id=d.story_id LIMIT 96
+                """)
+            if rows.isEmpty { return true }
+            if Date() >= deadline { return false }
+            for row in rows {
+                guard row[1] == "0" else {
+                    try run(db, "DELETE FROM reader_catalog WHERE story_id=?", [row[0]])
+                    try run(db, "DELETE FROM reader_dirty WHERE story_id=?", [row[0]])
                     continue
                 }
-                let story = try decode(row[0])
-                guard story["id"] as? String == key[0] else { throw Failure.database }
-                try indexReader(db, story: story, fallback: Double(row[1]) ?? 0)
+                let story = try decode(row[2])
+                guard story["id"] as? String == row[0] else { throw Failure.database }
+                try indexReader(db, story: story, fallback: Double(row[3]) ?? 0)
             }
         }
     }
@@ -478,6 +510,11 @@ extension StoryStore {
         var view = query
         view.cursor = nil
         view.keep = nil
+        // Rebuild most changed entries in short transactions first, then
+        // finish any written since inside the marking transaction.
+        try keepingLogOpen {
+            while try !withDB(derived: true, { db in try refreshChangedStories(db, for: Self.readerRefreshSlice) }) {}
+        }
         return try withDB { db in
             let now = String(Date().timeIntervalSince1970)
             try refreshChangedStories(db)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Search entries changed by another writer are now rebuilt in short committed slices. A search interrupted by the next keystroke keeps the finished work, and another process can save between slices instead of waiting for the whole rebuild. [Round 12 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
+
 An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction. [Round 11 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
 
 Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).

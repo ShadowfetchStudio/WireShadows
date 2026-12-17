@@ -66,13 +66,35 @@ final class StoryStore: @unchecked Sendable {
         (error as? Failure) == .damaged ? damagedAdvice : fallback
     }
 
-    func withDB<T>(readOnly: Bool = false, _ work: (OpaquePointer) throws -> T) throws -> T {
+    /// `derived` writes only rebuildable data, such as search entries. Its
+    /// commit is still atomic but skips the per-commit sync, so a power loss
+    /// can only undo the rebuild, never mix it with evidence.
+    func withDB<T>(readOnly: Bool = false, derived: Bool = false, _ work: (OpaquePointer) throws -> T) throws -> T {
         lock.lock(); defer { lock.unlock() }
         // Once SQLite reports damage, stop writing to that file so later edits and
         // refreshes can't spread it. Reads still try. Replacing the file clears this.
         if !readOnly { try refuseDamagedWrites() }
-        do { return try transaction(readOnly: readOnly, work) }
+        do { return try transaction(readOnly: readOnly, derived: derived, work) }
         catch Failure.damaged { damagedFile = fileIdentity(); throw Failure.damaged }
+    }
+
+    /// Runs `body` with one idle reader attached to the library. The last
+    /// connection to close checkpoints and resets the whole write-ahead log,
+    /// so a run of short transactions would otherwise sync the file after each
+    /// one. SQLite's own automatic checkpoints still run while this is held.
+    /// This only saves work: if the reader can't attach, `body` runs without it
+    /// and `withDB` reports any problem with the file.
+    func keepingLogOpen<T>(_ body: () throws -> T) rethrows -> T {
+        var handle: OpaquePointer?
+        let opened = sqlite3_open_v2(path.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW, nil)
+        defer { if let handle { sqlite3_close(handle) } }
+        if opened == SQLITE_OK, let db = handle {
+            sqlite3_busy_timeout(db, 5000)
+            // A completed read attaches the connection to the log.
+            _ = try? run(db, "PRAGMA trusted_schema=OFF")
+            _ = try? run(db, "SELECT 1 FROM sqlite_master LIMIT 1")
+        }
+        return try body()
     }
 
     /// Fails with `damaged` while writes to the current file are stopped.
@@ -97,7 +119,7 @@ final class StoryStore: @unchecked Sendable {
         [SQLITE_CORRUPT, SQLITE_NOTADB].contains(code & 0xff) ? .damaged : .database
     }
 
-    private func transaction<T>(readOnly: Bool, _ work: (OpaquePointer) throws -> T) throws -> T {
+    private func transaction<T>(readOnly: Bool, derived: Bool = false, _ work: (OpaquePointer) throws -> T) throws -> T {
         if readOnly { try Task.checkCancellation() }
         if !FileManager.default.fileExists(atPath: path.path) { initialized = false }
         do { try AppPaths.prepareDatabase(path) } catch { throw Failure.database }
@@ -147,6 +169,7 @@ final class StoryStore: @unchecked Sendable {
             try Task.checkCancellation()
             sqlite3_progress_handler(db, 1000, { _ in Task.isCancelled ? 1 : 0 }, nil)
         }
+        if derived { try run(db, "PRAGMA synchronous=NORMAL") }
         try run(db, readOnly ? "BEGIN DEFERRED" : "BEGIN IMMEDIATE")
         do {
             let value = try work(db)

@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 12](../.ai-learning/CRUCIBLE_2026-12-17_R12.md) · Search entries changed by another writer are now rebuilt in short committed slices. A search interrupted by the next keystroke keeps the finished work, and another process can save between slices instead of waiting for the whole rebuild. The first search after a large external edit still takes about three seconds without progress. Writers that poll are not guaranteed a turn between slices. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
+
 [Round 11](../.ai-learning/CRUCIBLE_2026-12-17_R11.md) · An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction. Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
 
 [Round 10](../.ai-learning/CRUCIBLE_2026-12-17_R10.md) · Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text. The backup tool in build 15 and earlier rejects a library opened by build 16 or later, so a downgrade needs a backup made by the newer app. The one-time rebuild adds about four seconds at 30,000 stories without a progress message. Live refresh before reopening remains open.

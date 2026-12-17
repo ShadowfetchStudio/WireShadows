@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). The first search after a large external edit still takes about three seconds without progress. Writers that poll are not guaranteed a turn between slices. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
+
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
 
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). The backup tool in build 15 and earlier rejects a library opened by build 16 or later, so a downgrade needs a backup made by the newer app. The one-time rebuild adds about four seconds at 30,000 stories without a progress message. Live refresh before reopening remains open.

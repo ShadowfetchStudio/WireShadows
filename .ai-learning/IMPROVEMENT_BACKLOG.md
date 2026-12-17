@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+**Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). Show progress or results during a long rebuild and time the five core jobs for new and returning users. Repeat the rebuild while a feed refresh writes continuously and record the longest writer wait.
+
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Interrupt a large live reindex and retry while another process merges stories. Verify rollback, saved state and a matching first page after retry.
 
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). Refresh live while an upgraded library is open, then reopen it. Measure the one-time rebuild at 30,000 stories and decide whether it needs progress feedback.

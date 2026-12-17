@@ -1,5 +1,7 @@
 # Test history
 
+**Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). The new interrupted rebuild test failed three times on the base and passed three times after the fix. The arm64 build had no warnings and passed signature verification. With historical migration, load tests and packaged helpers enabled, the complete result was 562 passed in 126.75s (0:02:06). Three ThreadSanitizer rounds had no reports.
+
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). The ten reader tests passed. The arm64 build passed signature verification. With historical migration, load tests and packaged helpers enabled, the complete result was 561 passed in 180.28s (0:03:00).
 
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). The arm64 build passed with no warnings. Pytest passed 560 with no skips, including the 10,000-story load test and the legacy writers. A cross-version run repeated the upgrade and restore with build 15 and build 17 harnesses.

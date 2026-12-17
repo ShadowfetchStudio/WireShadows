@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). On the 942 MiB, 30,000-story fixture, the first search after another writer changed every story took a median of 2,965.8 ms before and 3,062.7 ms after, with CPU 2,751.1 and 2,624.1 ms. Another process waiting to write waited 2,636.6 ms before and 90.3 ms after. Five alternating runs overlapped other work.
+
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). The 10,000-story fixture occupied 307.2 MiB. Initial setup took 1,735 ms. The latest list, rare search and absent search had p95 times of 10.0, 15.1 and 15.4 ms.
 
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). On the 942 MiB, 30,000-story fixture, reopening with the triggers in place took a median of 46.9 ms before and 44.4 ms after. The one-time upgrade from build 15 took 402.7 ms with build 16, which left stale entries, and 4,624.6 ms with build 17, which rebuilt them. The runs overlapped other work.
