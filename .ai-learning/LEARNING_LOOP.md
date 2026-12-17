@@ -1,5 +1,7 @@
 # WireShadows continuous review
 
+**Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). Measure cold and warm reopen with missing, stale and merged catalog entries separately. Preserve saved and read states and verify ordered results against authoritative stories.
+
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Time database open, index preparation and first page separately at 30,000 stories. Compare p95 across fresh libraries and verify saved IDs and result order before accepting a speedup.
 
 Run `python3 -B .ai-learning/loop.py` from the project root to see the next experiments. Start with the first unresolved user risk. Read the cited evidence and [existing lessons](LEARNINGS.md) before changing code. Priority reflects the latest evidence for each case. This plan is separate from the two human scorecards.

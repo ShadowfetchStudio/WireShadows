@@ -110,3 +110,17 @@ def test_mismatched_payload_cannot_redirect_reader_actions(tmp_path, reader):
         db.execute("UPDATE stories SET payload=(SELECT payload FROM stories WHERE id='story-00001') "
                    "WHERE id='story-00000'")
     assert reader(path) == {"error": "storage"}
+
+
+def test_reopen_repairs_missing_search_rows_without_changing_stories(tmp_path, reader):
+    path = tmp_path / "offline.sqlite"
+    seed(path, count=105)
+    assert len(reader(path, q="orbit 104")["items"]) == 1
+    with sqlite3.connect(path) as db:
+        before = db.execute("SELECT id,payload FROM stories ORDER BY id").fetchall()
+        db.execute("DELETE FROM reader_catalog WHERE story_id IN ('story-00000','story-00104')")
+    assert len(reader(path, q="orbit 104")["items"]) == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM reader_catalog").fetchone() == (105,)
+        assert db.execute("SELECT id,payload FROM stories ORDER BY id").fetchall() == before
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)

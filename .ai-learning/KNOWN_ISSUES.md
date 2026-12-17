@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). Startup cost needs matched measurements. Existing but stale search text, corrupt source records and interrupted migrations need separate recovery trials.
+
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Cold setup took more than three seconds on the larger fixture. An upgrade of a saved offline library still needs a migration trial.
 
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Interrupting a notes edit and migrating an offline library still need checks.

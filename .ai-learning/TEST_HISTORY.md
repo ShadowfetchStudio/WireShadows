@@ -1,5 +1,7 @@
 # Test history
 
+**Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). All five reader load tests passed on the larger fixture. The full regression run passed 554 tests with one skip.
+
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). The full suite passed 553 tests with one skipped. After adding the larger input option, both sizes passed all 21 reader tests including interruption and retry.
 
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Repeated reader tests covered paging, search, save and undo on 10,000 generated articles.

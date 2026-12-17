@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+**Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). Measure cold and warm reopen with missing, stale and merged catalog entries separately. Preserve saved and read states and verify ordered results against authoritative stories.
+
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Time database open, index preparation and first page separately at 30,000 stories. Compare p95 across fresh libraries and verify saved IDs and result order before accepting a speedup.
 
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. Interrupting a notes edit and migrating an offline library still need checks.

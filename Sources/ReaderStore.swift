@@ -207,7 +207,30 @@ extension StoryStore {
         for (label, columns) in [("latest", ""), ("publisher", "source,"), ("desk", "desk,")] {
             try run(db, "CREATE INDEX IF NOT EXISTS reader_\(label) ON reader_catalog(\(columns)sort_at DESC,story_id)")
         }
-        guard try run(db, "SELECT 1 FROM migrations WHERE name='reader-v1'").isEmpty else { return }
+        if try !run(db, "SELECT 1 FROM migrations WHERE name='reader-v1'").isEmpty {
+            // Look up absent keys from the two covering indexes first. Only
+            // decode evidence for gaps, never rewrite a story to repair search.
+            var cursor = ""
+            while true {
+                let missing = try run(db, """
+                    SELECT s.id FROM stories s WHERE s.id > ?
+                      AND NOT EXISTS (SELECT 1 FROM reader_catalog c WHERE c.story_id=s.id)
+                    ORDER BY s.id LIMIT 96
+                    """, [cursor])
+                guard let last = missing.last else { return }
+                for key in missing {
+                    guard let row = try run(db, "SELECT payload,updated FROM stories WHERE id=?", [key[0]]).first else {
+                        throw Failure.database
+                    }
+                    let story = try decode(row[0])
+                    guard story["id"] as? String == key[0] else { throw Failure.database }
+                    if story["merged_into"] == nil {
+                        try indexReader(db, story: story, fallback: Double(row[1]) ?? 0)
+                    }
+                }
+                cursor = last[0]
+            }
+        }
         var last = ""
         while true {
             let rows = try run(db, "SELECT id,payload,updated FROM stories WHERE id>? ORDER BY id LIMIT 96", [last])
