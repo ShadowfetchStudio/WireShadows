@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 6](../.ai-learning/CRUCIBLE_2026-12-17_R6.md) · Forced writer exits on either side of a commit preserved the expected note, bookmark and version. Reader tests now scale to 30,000 stories. Cold setup took more than three seconds on the larger fixture. An upgrade of a saved offline library still needs a migration trial.
+
 [Round 5](../.ai-learning/CRUCIBLE_2026-12-16_R5.md) · Repeated reader tests covered paging, search, save and undo on 10,000 generated articles. Interrupting a notes edit and migrating an offline library still need checks.
 
 The [round 4 test record](../.ai-learning/CRUCIBLE_2026-12-16_R4.md) covers the staged executable checks, isolated restarts and open limits. GitHub hosting and macOS Gatekeeper acceptance are separate checks.

@@ -1,5 +1,7 @@
 # Learnings
 
+**Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Forced writer exits on either side of a commit preserved the expected note, bookmark and version. Reader tests now scale to 30,000 stories.
+
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Repeated reader tests covered paging, search, save and undo on 10,000 generated articles.
 
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.

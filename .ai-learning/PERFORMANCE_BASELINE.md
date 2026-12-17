@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). With WIRE_LOAD_TEST=1, set WIRE_LOAD_COUNT to 10000 or 30000 in tests/test_reader_load.py. Over 25 lookups, rare search p50/p95 rose from 9.2/10.5 ms to 28.2/34.8 ms. Absent search p95 rose from 9.1 to 28.2 ms. The first latest-list setup took 1076.7 and 3511.4 ms respectively. Keep setup separate from warm queries.
+
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
 
 ## Crucible, December 16, 2026

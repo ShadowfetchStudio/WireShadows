@@ -3,6 +3,7 @@ from datetime import timedelta
 import json
 import os
 from pathlib import Path
+import select
 import sqlite3
 import subprocess
 
@@ -388,3 +389,37 @@ def test_failed_private_export_leaves_no_partial_file(swift_harness, tmp_path):
     # behind, and the same name must remain usable once space is available.
     result = swift(swift_harness, "private-export-failure", tmp_path / "digest.txt")
     assert result == {"failed": True, "leftover": False, "retried": True}
+
+
+@pytest.mark.parametrize("phase", ["before", "after"])
+def test_offline_note_survives_writer_death(swift_harness, tmp_path, phase):
+    db = tmp_path / "notes.sqlite"
+    payload = tmp_path / "input.json"
+    payload.write_text(json.dumps([article()]))
+    sid = swift(swift_harness, "ingest", db, payload)["articles"][0]["id"]
+
+    def library(op, **options):
+        payload.write_text(json.dumps(dict(op=op, id=sid, **options)))
+        return swift(swift_harness, "library-op", db, payload)["editorial"]
+
+    first = library("save", change=dict(expected_revision=1, expected_editorial_version=0,
+                                        bookmarked=True, notes="original"))
+    assert first["version"] == 1
+    with subprocess.Popen([swift_harness, "pause-note-write", db, sid, phase],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        try:
+            assert select.select([proc.stdout], [], [], 30)[0], "writer missed the barrier"
+            assert proc.stdout.read(1) == bytes([1])
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+    state = library("editorial")
+    assert state["bookmarked"] is True
+    assert (state["notes"], state["version"]) == (
+        ("original", 1) if phase == "before" else ("replacement", 2)
+    )
+    with sqlite3.connect(db) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    retried = library("save", change=dict(expected_revision=1, expected_editorial_version=state["version"],
+                                          notes="retry"))
+    assert retried["notes"] == "retry" and retried["version"] == state["version"] + 1

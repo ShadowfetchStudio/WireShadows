@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+**Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Time database open, index preparation and first page separately at 30,000 stories. Compare p95 across fresh libraries and verify saved IDs and result order before accepting a speedup.
+
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. Interrupting a notes edit and migrating an offline library still need checks.
 
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.

@@ -7,6 +7,31 @@ import WireFeedTransport
 @main struct IntegrationHarness {
     static func main() async throws {
         let args = CommandLine.arguments
+        if args[1] == "pause-note-write" {
+            // The test driver waits for this byte before killing the isolated process.
+            func pauseWriter() {
+                FileHandle.standardOutput.write(Data([1]))
+                _ = readLine()
+            }
+            let journal = StoryStore(path: URL(fileURLWithPath: args[2]))
+            let sid = args[3]
+            if args[4] == "before" {
+                try journal.withDB { db in
+                    let rows = try journal.run(db, "SELECT payload FROM editorial WHERE story_id=?", [sid])
+                    var payload = try journal.decode(rows[0][0])
+                    payload["notes"] = "replacement"
+                    payload["version"] = 2
+                    try journal.run(db, "UPDATE editorial SET payload=? WHERE story_id=?", [try journal.encode(payload), sid])
+                    pauseWriter()
+                }
+            } else {
+                _ = try journal.saveEditorial(sid, change: [
+                    "expected_revision": 1, "expected_editorial_version": 1, "notes": "replacement"
+                ])
+                pauseWriter()
+            }
+            return
+        }
         if args[1] == "reader-storage" {
             let store = StoryStore(path: URL(fileURLWithPath: args[2]))
             let original = "left\0right"

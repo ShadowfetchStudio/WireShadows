@@ -42,10 +42,12 @@ def seed(path, count=10_000):
 @pytest.mark.skipif(os.environ.get("WIRE_LOAD_TEST") != "1", reason="large synthetic benchmark")
 def test_reader_load(reader, tmp_path):
     db = tmp_path / "stories.sqlite"
-    seed(db)
+    count = int(os.environ.get("WIRE_LOAD_COUNT", "10000"))
+    assert count in (10000, 30000)
+    seed(db, count=count)
     cases = [
         ("latest", {}, 50),
-        ("rare search", {"q": "orbit 9999"}, 1),
+        ("rare search", {"q": f"orbit {count - 1}"}, 1),
         ("absent", {"q": "nonmatching term"}, 0),
         ("saved", {"saved": True}, 50),
         ("publisher", {"source": "Publication 8", "sort": "Source"}, 50),

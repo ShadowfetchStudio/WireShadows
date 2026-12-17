@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Cold setup took more than three seconds on the larger fixture. An upgrade of a saved offline library still needs a migration trial.
+
 **Round 5 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-16_R5.md). Interrupting a notes edit and migrating an offline library still need checks.
 
 The ranked list with fix ideas is in [IMPROVEMENT_BACKLOG](IMPROVEMENT_BACKLOG.md). Open release checks are listed in [VALIDATION → Remaining checks](../docs/VALIDATION.md#remaining-checks).
