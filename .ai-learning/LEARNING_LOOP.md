@@ -1,5 +1,7 @@
 # WireShadows continuous review
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · Reopen a saved query while new reports arrive. Time a search correction and verify the selected story remains visible without stale results.
+
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). Show progress or results during a long rebuild and time the five core jobs for new and returning users. Repeat the rebuild while a feed refresh writes continuously and record the longest writer wait.
 
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Interrupt a large live reindex and retry while another process merges stories. Verify rollback, saved state and a matching first page after retry.

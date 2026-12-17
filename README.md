@@ -2,7 +2,7 @@
 
 # WireShadows
 
-**Source candidate · 1.8.1 build 19** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R12.md). Existing downloads are unchanged.
+**1.8.1 build 19** · [Round 13 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R13.md). Certification remains blocked. Existing downloads are unchanged.
 
 A native Mac news reader and research workstation. Read an attributed excerpt, compare the reporting behind it, and follow what changes over time.
 

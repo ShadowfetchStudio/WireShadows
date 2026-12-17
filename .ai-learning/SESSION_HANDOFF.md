@@ -1,5 +1,7 @@
 # Session handoff
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The first collection failed because the selected Python environment lacked feedparser. Using the existing WireShadows environment, 27 reader tests passed and one large opt-in test was skipped. Cases include a same-timestamp edit and a cancelled rebuild with an intervening merge.
+
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). Search entries changed by another writer are now rebuilt in short committed slices. A search interrupted by the next keystroke keeps the finished work, and another process can save between slices instead of waiting for the whole rebuild. The first search after a large external edit still takes about three seconds without progress. Writers that poll are not guaranteed a turn between slices. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
 
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction. Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.

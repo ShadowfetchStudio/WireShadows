@@ -1,5 +1,7 @@
 # Test history
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · The first collection failed because the selected Python environment lacked feedparser. Using the existing WireShadows environment, 27 reader tests passed and one large opt-in test was skipped. Cases include a same-timestamp edit and a cancelled rebuild with an intervening merge.
+
 **Round 12 · 1.8.1 build 19** · [Review](CRUCIBLE_2026-12-17_R12.md). The new interrupted rebuild test failed three times on the base and passed three times after the fix. The arm64 build had no warnings and passed signature verification. With historical migration, load tests and packaged helpers enabled, the complete result was 562 passed in 126.75s (0:02:06). Three ThreadSanitizer rounds had no reports.
 
 **Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). The ten reader tests passed. The arm64 build passed signature verification. With historical migration, load tests and packaged helpers enabled, the complete result was 561 passed in 180.28s (0:03:00).
