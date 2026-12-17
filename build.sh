@@ -96,7 +96,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.8.1</string>
-    <key>CFBundleVersion</key><string>12</string>
+    <key>CFBundleVersion</key><string>13</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Shadowfetch. MIT License.</string>
     <key>LSRequiresNativeExecution</key><true/>
@@ -131,7 +131,7 @@ PYINFO
 
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
   echo "==> Ad-hoc sign"
-  codesign --force --deep --sign - "$APP_DIR"
+  codesign --force --deep --options runtime --sign - "$APP_DIR"
 else
   echo "==> Code sign ($SIGN_IDENTITY)"
   codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR"

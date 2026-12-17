@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-### WireShadows for Mac · 1.8.1 build 12
+The menu bar now announces WireShadows instead of Radio. Local ad hoc builds enable hardened runtime. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
-Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md).
+### WireShadows for Mac · 1.8.1 build 13
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
 ## WireShadows 1.8.1 (2026-12-16)
 

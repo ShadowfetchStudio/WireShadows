@@ -1,6 +1,8 @@
 # WireShadows validation
 
-**WireShadows 1.8.1 build 12 · source candidate · December 16, 2026.** [Round 3 evidence](../.ai-learning/CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+The [round 4 test record](../.ai-learning/CRUCIBLE_2026-12-16_R4.md) covers the staged executable checks, isolated restarts and open limits. GitHub hosting and macOS Gatekeeper acceptance are separate checks.
+
+**WireShadows 1.8.1 build 13 · source candidate · December 16, 2026.** [Round 4 evidence](../.ai-learning/CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.
 
 Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement.
 

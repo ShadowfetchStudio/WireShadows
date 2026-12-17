@@ -81,8 +81,7 @@ struct WireShadowsApp: App {
             }.preferredColorScheme(settings.appearance.colorScheme)
         }
 
-        MenuBarExtra("WireShadows", systemImage: "dot.radiowaves.left.and.right",
-                     isInserted: $settings.showMenuExtra) {
+        MenuBarExtra(isInserted: $settings.showMenuExtra) {
             if let reader = session.reader { MenuStatus(engine: reader.engine, reader: reader) }
             Button("Open WireShadows") {
                 openWindow(id: "desk")
@@ -90,6 +89,13 @@ struct WireShadowsApp: App {
             }
             Divider()
             Button("Quit WireShadows") { NSApp.terminate(nil) }
+        } label: {
+            if let icon = NSImage(systemSymbolName: "dot.radiowaves.left.and.right",
+                                  accessibilityDescription: "WireShadows") {
+                Image(nsImage: icon).accessibilityLabel("WireShadows")
+            } else {
+                Text("WireShadows")
+            }
         }
     }
 }

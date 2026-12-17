@@ -1,6 +1,8 @@
 # Test history
 
-**WireShadows 1.8.1 build 12 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+The menu bar now announces WireShadows instead of Radio. Local ad hoc builds enable hardened runtime. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
+
+**WireShadows 1.8.1 build 13 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.
 
 Run `swift scripts/promote.swift --test` to repeat publication checks. The 1,000-swap trial and rejection cases passed.
 

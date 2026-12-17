@@ -18,6 +18,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check interrupted app replacement
+        run: swift scripts/promote.swift --test
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

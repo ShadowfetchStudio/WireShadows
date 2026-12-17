@@ -2,7 +2,7 @@
 
 # WireShadows
 
-**Source candidate · 1.8.1 build 12** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
+**Source candidate · 1.8.1 build 13** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Existing downloads are unchanged.
 
 A native Mac news reader and research workstation. Read an attributed excerpt, compare the reporting behind it, and follow what changes over time.
 
@@ -12,7 +12,7 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ![The Today list and article reader with an attributed excerpt, reading controls, timeline and research tools](docs/images/reader.png)
 
-**Version 1.8.1 (build 12)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible R2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
+**Version 1.8.1 (build 13)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible R2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
 
 ## What's new in 1.8.1
 
