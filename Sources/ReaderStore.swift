@@ -212,24 +212,23 @@ extension StoryStore {
         // Keep the active page intact for error recovery. Rebuild dirty
         // entries on reopen in the same transaction as the missing-ID scan.
         try run(db, "CREATE TABLE IF NOT EXISTS reader_dirty(story_id TEXT PRIMARY KEY)")
-        try run(db, """
-            CREATE TRIGGER IF NOT EXISTS reader_insert AFTER INSERT ON stories BEGIN
-              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
-            END
+        // Dirty marks are only complete if these exact triggers were present
+        // for every earlier write. Builds 15 and older had none, and a changed
+        // trigger may miss writes. Either way, rebuild the whole catalog.
+        let installed = try run(db, """
+            SELECT name,sql FROM sqlite_master WHERE type='trigger' AND name IN (\(Self.readerTriggers.map { "'\($0.name)'" }.joined(separator: ",")))
+            ORDER BY name
             """)
-        try run(db, """
-            CREATE TRIGGER IF NOT EXISTS reader_update AFTER UPDATE OF id,payload,updated ON stories BEGIN
-              INSERT OR IGNORE INTO reader_dirty VALUES(OLD.id);
-              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
-            END
-            """)
-        try run(db, """
-            CREATE TRIGGER IF NOT EXISTS reader_delete AFTER DELETE ON stories BEGIN
-              DELETE FROM reader_dirty WHERE story_id=OLD.id;
-              DELETE FROM reader_catalog WHERE story_id=OLD.id;
-            END
-            """)
-        if try !run(db, "SELECT 1 FROM migrations WHERE name='reader-v1'").isEmpty {
+        let guarded = installed.map { [$0[0], $0[1]] }
+            == Self.readerTriggers.sorted { $0.name < $1.name }.map { [$0.name, $0.sql] }
+        if !guarded {
+            for trigger in Self.readerTriggers {
+                try run(db, "DROP TRIGGER IF EXISTS \(trigger.name)")
+                try run(db, trigger.sql)
+            }
+        }
+        let indexed = try !run(db, "SELECT 1 FROM migrations WHERE name='reader-v1'").isEmpty
+        if indexed && guarded {
             try run(db, "DELETE FROM reader_catalog WHERE story_id IN (SELECT story_id FROM reader_dirty)")
             try run(db, "DELETE FROM reader_dirty")
             // Look up absent keys from the two covering indexes first. Only
@@ -255,6 +254,10 @@ extension StoryStore {
                 cursor = last[0]
             }
         }
+        // Search entries are derived data. Clear them and index every story
+        // from its stored evidence, in the caller's transaction.
+        try run(db, "DELETE FROM reader_catalog")
+        try run(db, "DELETE FROM reader_dirty")
         var last = ""
         while true {
             let rows = try run(db, "SELECT id,payload,updated FROM stories WHERE id>? ORDER BY id LIMIT 96", [last])
@@ -266,8 +269,30 @@ extension StoryStore {
             }
             last = final[0]
         }
-        try run(db, "INSERT INTO migrations VALUES ('reader-v1')")
+        if !indexed { try run(db, "INSERT INTO migrations VALUES ('reader-v1')") }
     }
+
+    /// The literal SQL SQLite stores for each trigger. The recovery verifier
+    /// accepts exactly this set; keep both in step.
+    static let readerTriggers: [(name: String, sql: String)] = [
+        ("reader_insert", """
+            CREATE TRIGGER reader_insert AFTER INSERT ON stories BEGIN
+              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+            END
+            """),
+        ("reader_update", """
+            CREATE TRIGGER reader_update AFTER UPDATE OF id,payload,updated ON stories BEGIN
+              INSERT OR IGNORE INTO reader_dirty VALUES(OLD.id);
+              INSERT OR IGNORE INTO reader_dirty VALUES(NEW.id);
+            END
+            """),
+        ("reader_delete", """
+            CREATE TRIGGER reader_delete AFTER DELETE ON stories BEGIN
+              DELETE FROM reader_dirty WHERE story_id=OLD.id;
+              DELETE FROM reader_catalog WHERE story_id=OLD.id;
+            END
+            """),
+    ]
 
     func indexReader(_ db: OpaquePointer, story: [String: Any], fallback: Double) throws {
         guard let id = story["id"] as? String, !id.isEmpty else { throw Failure.database }

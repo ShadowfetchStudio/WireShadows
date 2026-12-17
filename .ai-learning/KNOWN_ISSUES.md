@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). The backup tool in build 15 and earlier rejects a library opened by build 16 or later, so a downgrade needs a backup made by the newer app. The one-time rebuild adds about four seconds at 30,000 stories without a progress message. Live refresh before reopening remains open.
+
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). Existing stale entries predating trigger installation need a rebuild. Older backup validators reject this schema. Live refresh before reopening and cold setup latency remain open.
 
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). A mismatch requires restoration of the original story. There is no guided repair yet. Stale catalog fields on otherwise valid rows and large-library startup still need tests.

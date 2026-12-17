@@ -1,5 +1,7 @@
 # Project profile
 
+**Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text.
+
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same.
 
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter.

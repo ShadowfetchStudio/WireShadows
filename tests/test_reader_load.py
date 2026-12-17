@@ -158,3 +158,48 @@ def test_reader_reindexes_changed_evidence_on_reopen(tmp_path, reader, mode):
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM reader_catalog").fetchone() == (3,)
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_upgrade_rebuilds_entries_changed_before_triggers_existed(tmp_path, reader):
+    import time
+    from agent_newsbot import recovery
+
+    path = tmp_path / "round8.sqlite"
+    seed(path, count=105)
+    assert "error" not in reader(path, action="read", id="story-00025", revision=5, value=True)
+    # Build 15 and earlier had the catalog but no invalidation triggers.
+    with sqlite3.connect(path) as db:
+        for name in ("reader_insert", "reader_update", "reader_delete"):
+            db.execute(f"DROP TRIGGER {name}")
+        db.execute("DROP TABLE reader_dirty")
+        rows = dict(db.execute("SELECT id,payload FROM stories WHERE id IN "
+                               "('story-00000','story-00001','story-00002')"))
+        story = json.loads(rows["story-00000"])
+        db.execute("UPDATE stories SET payload=? WHERE id='story-00000'",
+                   (json.dumps(dict(story, title="Glacier survey")),))
+        story = json.loads(rows["story-00001"])
+        db.execute("INSERT OR REPLACE INTO stories VALUES ('story-00001',?,?)",
+                   (json.dumps(dict(story, title="Harbor census")), NOW.timestamp()))
+        story = json.loads(rows["story-00002"])
+        db.execute("UPDATE stories SET payload=? WHERE id='story-00002'",
+                   (json.dumps(dict(story, merged_into="story-00004")),))
+        for table, key in (("members", "story_id"), ("events", "story_id"), ("stories", "id")):
+            db.execute(f"DELETE FROM {table} WHERE {key}='story-00003'")
+    for _ in range(2):
+        assert [r["id"] for r in reader(path, q="Glacier", saved=True)["items"]] == ["story-00000"]
+        assert [r["id"] for r in reader(path, q="Harbor census")["items"]] == ["story-00001"]
+        assert len(reader(path, saved=True)["items"]) == 5
+        assert [r["unread"] for r in reader(path, ids=["story-00025"])["items"]] == [False]
+        with sqlite3.connect(path) as db:
+            assert db.execute("SELECT count(*) FROM reader_catalog").fetchone() == (103,)
+            assert not db.execute("SELECT 1 FROM reader_catalog WHERE story_id IN "
+                                  "('story-00002','story-00003')").fetchall()
+            assert db.execute("SELECT count(*) FROM reader_dirty").fetchone() == (0,)
+            assert db.execute("SELECT count(*) FROM sqlite_master WHERE type='trigger'").fetchone() == (3,)
+            assert db.execute("SELECT count(*) FROM migrations WHERE name='reader-v1'").fetchone() == (1,)
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        recovery.inspect(path, "stories.sqlite", time.monotonic() + 30)
+    # With the triggers in place, reopening stays incremental, not a full rebuild.
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE reader_catalog SET terms='sentinel' WHERE story_id='story-00050'")
+    assert [r["id"] for r in reader(path, q="sentinel")["items"]] == ["story-00050"]

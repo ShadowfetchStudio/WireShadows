@@ -2,7 +2,7 @@
 
 # WireShadows
 
-**Source candidate · 1.8.1 build 16** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R9.md). Existing downloads are unchanged.
+**Source candidate · 1.8.1 build 17** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Existing downloads are unchanged.
 
 A native Mac news reader and research workstation. Read an attributed excerpt, compare the reporting behind it, and follow what changes over time.
 
@@ -12,7 +12,7 @@ No subscription, account, analytics or mandatory API key. News comes directly fr
 
 ![The Today list and article reader with an attributed excerpt, reading controls, timeline and research tools](docs/images/reader.png)
 
-**Version 1.8.1 (build 16)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible R2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
+**Version 1.8.1 (build 17)** · [Changes and upgrade notes](CHANGELOG.md) · [Validation](docs/VALIDATION.md) · [Crucible R2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
 
 ## What's new in 1.8.1
 
@@ -134,4 +134,4 @@ WireShadows 1.8.1 continues the history of Agent News Bot 1.4.0, which it replac
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 9 findings](.ai-learning/CRUCIBLE_2026-12-17_R9.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 10 findings](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

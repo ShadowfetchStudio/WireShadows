@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).
+
 On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).
 
 The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).

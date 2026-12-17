@@ -1,5 +1,7 @@
 # Test history
 
+**Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). The arm64 build passed with no warnings. Pytest passed 560 with no skips, including the 10,000-story load test and the legacy writers. A cross-version run repeated the upgrade and restore with build 15 and build 17 harnesses.
+
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). The arm64 build passed. Pytest passed 558 with one skip. An additional reader run passed eight tests including the 30,000-story workload and page retry.
 
 **Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). Arm64 build passed. Pytest passed 555 tests with one skip. The separate 30,000-story benchmark passed six tests. Each paired run checked the first 50 items and one unique search result.
