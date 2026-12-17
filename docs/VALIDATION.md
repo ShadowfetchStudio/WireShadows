@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 8](../.ai-learning/CRUCIBLE_2026-12-17_R8.md) · The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter. A mismatch requires restoration of the original story. There is no guided repair yet. Stale catalog fields on otherwise valid rows and large-library startup still need tests.
+
 [Round 7](../.ai-learning/CRUCIBLE_2026-12-17_R7.md) · Build 14 restores missing search entries from local evidence when a library reopens. Startup cost needs matched measurements. Existing but stale search text, corrupt source records and interrupted migrations need separate recovery trials.
 
 [Round 6](../.ai-learning/CRUCIBLE_2026-12-17_R6.md) · Forced writer exits on either side of a commit preserved the expected note, bookmark and version. Reader tests now scale to 30,000 stories. Cold setup took more than three seconds on the larger fixture. An upgrade of a saved offline library still needs a migration trial.

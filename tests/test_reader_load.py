@@ -124,3 +124,16 @@ def test_reopen_repairs_missing_search_rows_without_changing_stories(tmp_path, r
         assert db.execute("SELECT COUNT(*) FROM reader_catalog").fetchone() == (105,)
         assert db.execute("SELECT id,payload FROM stories ORDER BY id").fetchall() == before
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+
+def test_initial_catalog_rejects_mismatched_payload_even_outside_filter(tmp_path, reader):
+    path = tmp_path / "first-open.sqlite"
+    seed(path, count=105)
+    with sqlite3.connect(path) as db:
+        original = db.execute("SELECT payload FROM stories WHERE id='story-00104'").fetchone()
+        db.execute("UPDATE stories SET payload=(SELECT payload FROM stories WHERE id='story-00001') "
+                   "WHERE id='story-00104'")
+    assert reader(path, q="orbit 20") == {"error": "storage"}
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE stories SET payload=? WHERE id='story-00104'", original)
+    assert len(reader(path, q="orbit 104")["items"]) == 1

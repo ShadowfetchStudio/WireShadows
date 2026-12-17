@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). A 30,000-story run slowed from 2,729.5 to 3,693.5 ms for initial setup under changing load. A second comparison built both harnesses and cloned one fixture in A-B-B-A-B-A order. Median setup across three fresh databases per version was 7,961 ms before and 7,033 ms after. Median rare-query p95 over 25 repetitions per database was 31.15 and 26.82 ms. Ranges overlap. No speed credit is assigned.
+
 **Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). On a 942 MiB database with 30,000 synthetic stories, rare search p50/p95 was 27.5/32.2 ms and latest-list p95 was 7.2 ms. Initial setup took 4534.4 ms compared with 3511.4 ms previously under different concurrent loads. Rare-query setup on reopening took 8.5 ms, up from 1.7 ms. The integrity scan adds work at open.
 
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). With WIRE_LOAD_TEST=1, set WIRE_LOAD_COUNT to 10000 or 30000 in tests/test_reader_load.py. Over 25 lookups, rare search p50/p95 rose from 9.2/10.5 ms to 28.2/34.8 ms. Absent search p95 rose from 9.1 to 28.2 ms. The first latest-list setup took 1076.7 and 3511.4 ms respectively. Keep setup separate from warm queries.

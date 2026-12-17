@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The first reader index now rejects a story whose stored key differs from its payload ID, including stories outside the selected filter. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
+
 Build 14 restores missing search entries from local evidence when a library reopens. [Round 7 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R7.md).
 
 Forced writer exits on either side of a commit preserved the expected note, bookmark and version. Reader tests now scale to 30,000 stories. [Round 6 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R6.md).

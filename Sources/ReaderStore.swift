@@ -236,7 +236,9 @@ extension StoryStore {
             let rows = try run(db, "SELECT id,payload,updated FROM stories WHERE id>? ORDER BY id LIMIT 96", [last])
             guard let final = rows.last else { break }
             for row in rows {
-                try indexReader(db, story: decode(row[1]), fallback: Double(row[2]) ?? 0)
+                let story = try decode(row[1])
+                guard story["id"] as? String == row[0] else { throw Failure.database }
+                try indexReader(db, story: story, fallback: Double(row[2]) ?? 0)
             }
             last = final[0]
         }
@@ -252,10 +254,11 @@ extension StoryStore {
         let source = story["source"] as? String ?? ""
         let desk = story["desk"] as? String ?? ""
         let revision = story["revision"] as? Int ?? 1
-        let published = DateStamp.parse(story["published"] as? String)
-        let observed = DateStamp.parse(story["first_seen"] as? String)
-        let update = DateStamp.parse(story["updated_at"] as? String)
-        let original = (published ?? observed ?? update)?.timeIntervalSince1970 ?? fallback
+        // Most stories have a publication date and a single revision.
+        let first = DateStamp.parse(story["published"] as? String)
+            ?? DateStamp.parse(story["first_seen"] as? String)
+        let update = (revision > 1 || first == nil) ? DateStamp.parse(story["updated_at"] as? String) : nil
+        let original = (first ?? update)?.timeIntervalSince1970 ?? fallback
         let instant = revision > 1 ? max(update?.timeIntervalSince1970 ?? original, original) : original
         let reports = story["sources"] as? [[String: Any]] ?? []
         var names = [source], fields = story["hashtags"] as? [String] ?? []

@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+**Round 8 · 1.8.1 build 15** · [Review](CRUCIBLE_2026-12-17_R8.md). Compare a library with stale titles and merged reports against authoritative payloads. Verify order, saved state, open target and latency on reopen.
+
 **Round 7 · 1.8.1 build 14** · [Review](CRUCIBLE_2026-12-17_R7.md). Measure cold and warm reopen with missing, stale and merged catalog entries separately. Preserve saved and read states and verify ordered results against authoritative stories.
 
 **Round 6 · 1.8.1 build 13** · [Review](CRUCIBLE_2026-12-17_R6.md). Time database open, index preparation and first page separately at 30,000 stories. Compare p95 across fresh libraries and verify saved IDs and result order before accepting a speedup.
