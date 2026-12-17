@@ -203,3 +203,10 @@ def test_upgrade_rebuilds_entries_changed_before_triggers_existed(tmp_path, read
     with sqlite3.connect(path) as db:
         db.execute("UPDATE reader_catalog SET terms='sentinel' WHERE story_id='story-00050'")
     assert [r["id"] for r in reader(path, q="sentinel")["items"]] == ["story-00050"]
+
+
+def test_live_search_sees_same_timestamp_edit_without_reopening(tmp_path, reader):
+    path = tmp_path / "live.sqlite"
+    seed(path, count=4)
+    result = reader(path, action="live-title", q="Glacier", saved=True)
+    assert [row["id"] for row in result["items"]] == ["story-00000"]

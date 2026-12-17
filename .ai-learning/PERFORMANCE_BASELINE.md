@@ -1,5 +1,7 @@
 # Performance baseline
 
+**Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). The 10,000-story fixture occupied 307.2 MiB. Initial setup took 1,735 ms. The latest list, rare search and absent search had p95 times of 10.0, 15.1 and 15.4 ms.
+
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). On the 942 MiB, 30,000-story fixture, reopening with the triggers in place took a median of 46.9 ms before and 44.4 ms after. The one-time upgrade from build 15 took 402.7 ms with build 16, which left stale entries, and 4,624.6 ms with build 17, which rebuilt them. The runs overlapped other work.
 
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). The 942 MiB fixture took 11.33 s to set up. Latest p95 was 21.6 ms and rare search p95 was 46.7 ms. An absent term reached 167.6 ms. The runs overlapped other work.

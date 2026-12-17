@@ -1,5 +1,7 @@
 # Known issues (verified in code, not yet fixed)
 
+**Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
+
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). The backup tool in build 15 and earlier rejects a library opened by build 16 or later, so a downgrade needs a backup made by the newer app. The one-time rebuild adds about four seconds at 30,000 stories without a progress message. Live refresh before reopening remains open.
 
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). Existing stale entries predating trigger installation need a rebuild. Older backup validators reject this schema. Live refresh before reopening and cold setup latency remain open.

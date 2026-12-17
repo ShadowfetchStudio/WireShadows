@@ -560,6 +560,12 @@ import WireFeedTransport
                     }]
                 }
                 switch request["action"] as? String {
+                case "live-title":
+                    _ = try store.readerPage(query)
+                    _ = try store.withDB { db in
+                        try store.run(db, "UPDATE stories SET payload=json_set(payload,'$.title',?) WHERE id=?",
+                                      ["Glacier bulletin", "story-00000"])
+                    }
                 case "page-read":
                     let page = request["page"] as! [[String: Any]]
                     try store.markPageRead(page.map { (id: $0["id"] as! String, revision: $0["revision"] as! Int) })

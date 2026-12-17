@@ -1,5 +1,7 @@
 # Improvement backlog (ranked)
 
+**Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). Interrupt a large live reindex and retry while another process merges stories. Verify rollback, saved state and a matching first page after retry.
+
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). Refresh live while an upgraded library is open, then reopen it. Measure the one-time rebuild at 30,000 stories and decide whether it needs progress feedback.
 
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). Exercise upgrade, live updates and restore across two application versions. Compare search results against the authoritative rows and check saved and unread state.

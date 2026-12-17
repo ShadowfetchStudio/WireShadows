@@ -1,5 +1,7 @@
 # Project profile
 
+**Round 11 · 1.8.1 build 18** · [Review](CRUCIBLE_2026-12-17_R11.md). An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction.
+
 **Round 10 · 1.8.1 build 17** · [Review](CRUCIBLE_2026-12-17_R10.md). Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text.
 
 **Round 9 · 1.8.1 build 16** · [Review](CRUCIBLE_2026-12-17_R9.md). On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same.

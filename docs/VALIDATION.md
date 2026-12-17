@@ -1,5 +1,7 @@
 # WireShadows validation
 
+[Round 11](../.ai-learning/CRUCIBLE_2026-12-17_R11.md) · An open library now refreshes affected search entries when another writer changes a story. The reader no longer needs to quit and reopen to see the correction. Large external edits can make the first refresh slow. Older backup readers may refuse this schema. Concurrent merge and bulk operations need a longer trial.
+
 [Round 10](../.ai-learning/CRUCIBLE_2026-12-17_R10.md) · Upgrading a library from build 15 or earlier now rebuilds every search entry once, so stories changed before the update can be found by their current text. The backup tool in build 15 and earlier rejects a library opened by build 16 or later, so a downgrade needs a backup made by the newer app. The one-time rebuild adds about four seconds at 30,000 stories without a progress message. Live refresh before reopening remains open.
 
 [Round 9](../.ai-learning/CRUCIBLE_2026-12-17_R9.md) · On reopening a reader library, search now reindexes stories changed by another local writer, even when the timestamp stayed the same. Existing stale entries predating trigger installation need a rebuild. Older backup validators reject this schema. Live refresh before reopening and cold setup latency remain open.

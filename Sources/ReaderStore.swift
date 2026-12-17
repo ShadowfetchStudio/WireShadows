@@ -410,10 +410,48 @@ extension StoryStore {
         return ReaderFilter(clauses: clauses, args: args, group: group, ordering: ordering)
     }
 
+    private enum ReaderRefresh: Error { case needed }
+
+    // Test freshness and read the page in the same SQLite snapshot. Only
+    // acquire a write transaction if another writer invalidated an entry.
+    private func withCurrentReader<T>(_ read: (OpaquePointer) throws -> T) throws -> T {
+        do {
+            return try withDB(readOnly: true) { db in
+                guard try run(db, "SELECT 1 FROM reader_dirty LIMIT 1").isEmpty else {
+                    throw ReaderRefresh.needed
+                }
+                return try read(db)
+            }
+        } catch ReaderRefresh.needed {
+            return try withDB { db in
+                try refreshChangedStories(db)
+                return try read(db)
+            }
+        }
+    }
+
+    private func refreshChangedStories(_ db: OpaquePointer) throws {
+        while true {
+            try Task.checkCancellation()
+            let keys = try run(db, "SELECT story_id FROM reader_dirty LIMIT 96")
+            if keys.isEmpty { return }
+            for key in keys {
+                guard let row = try run(db, "SELECT payload,updated FROM stories WHERE id=?", [key[0]]).first else {
+                    try run(db, "DELETE FROM reader_catalog WHERE story_id=?", [key[0]])
+                    try run(db, "DELETE FROM reader_dirty WHERE story_id=?", [key[0]])
+                    continue
+                }
+                let story = try decode(row[0])
+                guard story["id"] as? String == key[0] else { throw Failure.database }
+                try indexReader(db, story: story, fallback: Double(row[1]) ?? 0)
+            }
+        }
+    }
+
     func readerPage(_ query: ReaderQuery) throws -> ReaderPage {
         try validate(query)
         let limit = max(1, min(100, query.limit))
-        return try withDB(readOnly: true) { db in
+        return try withCurrentReader { db in
             try Task.checkCancellation()
             guard var filter = try readerFilter(db, query) else { return ReaderPage(items: [], next: nil) }
             if let cursor = query.cursor { filter.after(cursor) }
@@ -442,6 +480,7 @@ extension StoryStore {
         view.keep = nil
         return try withDB { db in
             let now = String(Date().timeIntervalSince1970)
+            try refreshChangedStories(db)
             guard var filter = try readerFilter(db, view) else { return ReadReceipt(markedAt: now, entries: []) }
             if !view.unread { filter.clauses.append(Self.unreadClause) }
             if let start { filter.after(start, inclusive: true) }
@@ -529,7 +568,7 @@ extension StoryStore {
         let limit = max(1, min(100, query.limit))
         var view = query
         view.cursor = nil
-        return try withDB(readOnly: true) { db in
+        return try withCurrentReader { db in
             guard let base = try readerFilter(db, view) else { return nil }
             var search = base
             search.clauses.append(Self.unreadClause)
@@ -558,7 +597,7 @@ extension StoryStore {
     }
 
     func readerCounts(currentIDs: Set<String> = []) throws -> ReaderCounts {
-        try withDB(readOnly: true) { db in
+        try withCurrentReader { db in
             let values = try run(db, """
                 SELECT (SELECT count(*) FROM editorial e JOIN reader_catalog c ON c.story_id=e.story_id
                           WHERE json_extract(e.payload,'$.bookmarked')=1),
